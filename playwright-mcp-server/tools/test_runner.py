@@ -15,24 +15,22 @@ class TestRunner:
     
     def __init__(self):
         """Initialize test runner."""
-        self.test_project_root = Path("c:/Users/jmilante/MCP-POC/test_project")
+        # Will use the test file's directory as the project root
+        self.test_project_root = None
     
     async def run_test(self, test_file: str) -> Dict[str, Any]:
         """
         Run a test file using pytest.
         
         Args:
-            test_file: Path to test file (relative to test_project)
+            test_file: Absolute path to test file
             
         Returns:
             Test execution results
         """
         try:
-            # Construct full path
-            if not test_file.startswith(str(self.test_project_root)):
-                test_path = self.test_project_root / test_file
-            else:
-                test_path = Path(test_file)
+            # Use absolute path directly
+            test_path = Path(test_file)
             
             if not test_path.exists():
                 return {
@@ -41,10 +39,18 @@ class TestRunner:
                     "success": False
                 }
             
+            # Derive project root from test file path (go up from tests folder)
+            # Expect structure: project_root/tests/test_file.py
+            project_root = test_path.parent.parent
+            if test_path.parent.name == "tests":
+                project_root = test_path.parent.parent
+            else:
+                project_root = test_path.parent
+            
             # Run pytest
             result = subprocess.run(
                 ["pytest", str(test_path), "-v", "--tb=short"],
-                cwd=str(self.test_project_root),
+                cwd=str(project_root),
                 capture_output=True,
                 text=True,
                 timeout=60

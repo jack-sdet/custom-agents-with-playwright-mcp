@@ -4,7 +4,7 @@ Generates complete Page Object Model tests based on inspected elements.
 """
 
 import os
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from pathlib import Path
 
 
@@ -13,7 +13,19 @@ class TestGenerator:
     
     def __init__(self):
         """Initialize test generator."""
-        self.test_project_root = Path("c:/Users/jmilante/MCP-POC/test_project")
+        # Default path - can be overridden
+        self.test_project_root = None
+        self.tests_dir = None
+        self.pages_dir = None
+    
+    def _setup_paths(self, output_path: Optional[str] = None):
+        """Setup output paths."""
+        if output_path:
+            self.test_project_root = Path(output_path)
+        else:
+            # Default to current working directory
+            self.test_project_root = Path.cwd()
+        
         self.tests_dir = self.test_project_root / "tests"
         self.pages_dir = self.test_project_root / "pages"
     
@@ -23,7 +35,8 @@ class TestGenerator:
         url: str,
         steps: List[str],
         browser_tools: Any,
-        element_inspector: Any
+        element_inspector: Any,
+        output_path: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Create a complete test with page object.
@@ -34,11 +47,15 @@ class TestGenerator:
             steps: List of test steps
             browser_tools: Browser tools instance
             element_inspector: Element inspector instance
+            output_path: Directory to save test files (optional)
             
         Returns:
             Generation status with file paths
         """
         try:
+            # Setup paths
+            self._setup_paths(output_path)
+            
             # Ensure directories exist
             self.tests_dir.mkdir(parents=True, exist_ok=True)
             self.pages_dir.mkdir(parents=True, exist_ok=True)

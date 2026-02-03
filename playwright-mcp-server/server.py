@@ -266,7 +266,7 @@ async def handle_list_tools() -> list[Tool]:
         # ==================== TEST GENERATION ====================
         Tool(
             name="create_test",
-            description="Create a complete test with page object based on user requirements",
+            description="Create a complete test with page object based on user requirements. Inspects the page, generates a Page Object class, and creates a pytest test file.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -281,7 +281,11 @@ async def handle_list_tools() -> list[Tool]:
                     "steps": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "List of test steps (e.g., ['Click login', 'Fill username', 'Fill password', 'Submit'])"
+                        "description": "List of test steps (e.g., ['Fill username', 'Fill password', 'Click login'])"
+                    },
+                    "output_path": {
+                        "type": "string",
+                        "description": "Directory to save test files (e.g., './test_project' or 'C:/Projects/my-tests'). Creates 'tests/' and 'pages/' subdirectories."
                     }
                 },
                 "required": ["test_name", "url", "steps"]
@@ -295,7 +299,7 @@ async def handle_list_tools() -> list[Tool]:
                 "properties": {
                     "test_file": {
                         "type": "string",
-                        "description": "Path to test file to run (e.g., 'tests/test_login.py')"
+                        "description": "Absolute path to test file to run (e.g., 'c:/project/tests/test_login.py')"
                     }
                 },
                 "required": ["test_file"]
@@ -398,7 +402,8 @@ async def handle_call_tool(name: str, arguments: dict[str, Any]) -> list[TextCon
                 url=arguments["url"],
                 steps=arguments["steps"],
                 browser_tools=browser_tools,
-                element_inspector=element_inspector
+                element_inspector=element_inspector,
+                output_path=arguments.get("output_path")
             )
         
         # ==================== TEST RUNNER ====================
