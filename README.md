@@ -4,6 +4,36 @@
 
 This custom MCP server helps teams without automation experience get started with Playwright testing. It provides AI-powered browser automation, project scaffolding, Page Object generation, and test creation.
 
+## 🚀 Quick Start for Teams
+
+### Clone & Setup
+
+```powershell
+# 1. Clone the repository
+git clone https://github.com/pjmilant_amadeus/playwright-mcp-template.git
+cd playwright-mcp-template
+
+# 2. Create Python virtual environment
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+
+# 3. Install dependencies
+pip install -r playwright-mcp-server/requirements.txt
+
+# 4. Install Playwright browser
+playwright install chromium
+```
+
+### Start the MCP Server
+
+1. Open the folder in **VS Code**
+2. Reload window: `Ctrl+Shift+P` → "Developer: Reload Window"
+3. Open **Configure Tools** (gear icon ⚙️ in Chat panel)
+4. Click ▶️ **Start** next to "playwright-automation"
+5. Start using the tools in **Copilot Chat**!
+
+---
+
 ## 🎯 Who Is This For?
 
 Teams that:
