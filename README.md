@@ -174,22 +174,82 @@ The `.vscode/mcp.json` file is already configured:
 
 ## 🚀 Quick Start Examples
 
-### 1. Create a New Automation Project
+### 1. Create Automation Test from Test Steps (Recommended Workflow)
 
-In Copilot Chat, say:
+Simply provide test steps and the MCP server will:
+- Launch browser and navigate
+- Inspect elements to find locators
+- Generate page objects automatically
+- Create complete test file
+- Run the tests
+
+**Example prompt:**
+> "Create automation test for these steps:
+> 1. Open browser and go to https://www.saucedemo.com/v1/ - Login page is displayed
+> 2. Enter username standard_user
+> 3. Enter password secret_sauce  
+> 4. Click Login button - User is redirected to Products page
+> 5. Locate Sauce Labs Backpack product
+> 6. Click Add to cart button - Button changes to Remove
+> 7. Observe cart badge shows 1 item
+> 8. Click shopping cart icon - Navigate to Your Cart page
+> 9. Verify product is listed with correct name, price, quantity"
+
+**What gets generated:**
+```
+test_project/
+├── pages/
+│   ├── base_page.py      ← Common methods
+│   ├── login_page.py     ← Login page locators & actions
+│   ├── products_page.py  ← Products page locators & actions
+│   └── cart_page.py      ← Cart page locators & actions
+└── tests/
+    └── test_add_to_cart.py  ← Complete E2E test
+```
+
+### 2. Simple Login Test
+
+> "Create login automation test for valid user in https://www.saucedemo.com/"
+
+### 3. Create a New Automation Project
+
 > "Use scaffold_project to create a new automation project in C:/Projects/my-app-tests with base URL https://myapp.com"
 
-### 2. Generate a Page Object
+### 4. Generate a Page Object
 
 > "Launch browser, navigate to https://myapp.com/login, then generate a page object called 'login' and save it to ./pages"
 
-### 3. Validate Locators
+### 5. Validate Locators
 
 > "Validate these locators on https://myapp.com/login: #username, #password, button[type='submit']"
 
-### 4. Create a Complete Test
+## 🔄 Demo Workflow for Teams
 
-> "Create a login test for https://myapp.com with steps: Fill username, Fill password, Click submit"
+### To showcase to other teams:
+
+1. **Discard all test files** in `test_project/` folder
+2. **Send a prompt** with test steps (paste from Azure DevOps Test Cases)
+3. **Watch the automation** - browser opens, elements inspected, files generated
+4. **Tests run automatically** - see results in terminal
+
+### Demo prompts that work great:
+- "Create automation test" + attach/paste test steps image
+- "Create login test for https://www.saucedemo.com/"
+- "Generate page object for the login page at https://example.com"
+
+## 💡 Best Practices
+
+### Page Object Model Structure
+- **Base Page**: Common methods (navigate, wait, screenshot)
+- **Page Objects**: One per page with locators + actions + verifications
+- **Tests**: Clean test methods that use page objects
+
+### Locator Strategy (Priority)
+1. `data-testid` - Best, most stable
+2. `id` - Good if unique
+3. `name` - Good for form fields
+4. `CSS selectors` - Flexible
+5. `text content` - Last resort
 
 ## 📖 Detailed Usage
 

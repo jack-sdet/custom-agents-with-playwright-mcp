@@ -252,7 +252,88 @@ Prevents flaky tests by validating locators against the actual page.
 
 ## Workflow Examples
 
-### Example 1: New Team Starting Automation
+### Example 1: Create Test from Azure DevOps Test Steps (Recommended!)
+
+This is the most powerful workflow - just paste your test steps and get complete automation!
+
+**Step 1: Provide Test Steps**
+
+Simply paste or describe your test steps in Copilot Chat:
+
+> "Create automation test for these steps:
+> 1. Open browser and go to https://www.saucedemo.com/v1/ - Login page is displayed
+> 2. Enter username standard_user - Username is accepted
+> 3. Enter password secret_sauce - Password is accepted
+> 4. Click Login button - User is redirected to Products page
+> 5. Locate Sauce Labs Backpack - Product name, price, and Add to cart button visible
+> 6. Click Add to cart button - Button changes to Remove
+> 7. Observe cart badge (top right) - Shows 1 item
+> 8. Click shopping cart icon - Navigate to Your Cart page
+> 9. Verify product in cart - Name, price, quantity (1) displayed"
+
+**What the MCP Server Does:**
+1. 🚀 Launches browser
+2. 📍 Navigates to the URL
+3. 🔍 Inspects elements to find locators
+4. 📄 Generates page objects (login_page.py, products_page.py, cart_page.py)
+5. ✅ Creates test file with all 9 steps automated
+6. ▶️ Runs the test
+
+**Generated Files:**
+```
+test_project/
+├── pages/
+│   ├── base_page.py       # Common methods
+│   ├── login_page.py      # Locators: #user-name, #password, #login-button
+│   ├── products_page.py   # Locators: .inventory_item, #add-to-cart-sauce-labs-backpack
+│   └── cart_page.py       # Locators: .cart_item, .inventory_item_name
+└── tests/
+    └── test_add_to_cart.py  # Complete E2E test matching all steps
+```
+
+**Generated Test Code Example:**
+```python
+def test_add_product_to_cart(self, page):
+    # Step 1: Open browser and go to login page
+    login_page.navigate()
+    login_page.verify_page_loaded()
+    
+    # Step 2-3: Enter credentials
+    login_page.enter_username("standard_user")
+    login_page.enter_password("secret_sauce")
+    
+    # Step 4: Click Login
+    login_page.click_login()
+    products_page.verify_page_loaded()
+    
+    # Step 5-6: Add product to cart
+    products_page.verify_product_visible("Sauce Labs Backpack")
+    products_page.add_backpack_to_cart()
+    products_page.verify_button_changed_to_remove()
+    
+    # Step 7: Verify cart badge
+    products_page.verify_cart_badge_count("1")
+    
+    # Step 8-9: Go to cart and verify
+    products_page.click_shopping_cart()
+    cart_page.verify_product_in_cart("Sauce Labs Backpack", "1")
+```
+
+---
+
+### Example 2: Simple Login Test
+
+**Prompt:**
+> "Create login automation test for valid user in https://www.saucedemo.com/"
+
+**Generated Files:**
+- `pages/base_page.py` - Base class
+- `pages/login_page.py` - Login page object
+- `tests/test_login.py` - Login test
+
+---
+
+### Example 3: New Team Starting Automation
 
 **Step 1: Create Project Structure**
 > "Create an automation project in C:/Projects/webapp-tests for https://webapp.com"
