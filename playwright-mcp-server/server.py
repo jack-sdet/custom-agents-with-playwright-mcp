@@ -165,6 +165,28 @@ async def handle_list_tools() -> list[Tool]:
                 "properties": {}
             }
         ),
+        Tool(
+            name="browser_get_content",
+            description="Get the full HTML source of the current page. Essential for inspecting JavaScript-rendered (Angular/React/Vue) pages where extract_elements returns no results.",
+            inputSchema={
+                "type": "object",
+                "properties": {}
+            }
+        ),
+        Tool(
+            name="browser_evaluate",
+            description="Execute JavaScript on the current page and return the result. Use to query dynamic DOM elements (e.g., Angular components) that CSS selectors cannot reach.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "script": {
+                        "type": "string",
+                        "description": "JavaScript expression to evaluate (e.g., \"document.querySelector('button').textContent\")"
+                    }
+                },
+                "required": ["script"]
+            }
+        ),
         
         # ==================== PAGE OBJECT GENERATION ====================
         Tool(
@@ -360,6 +382,20 @@ async def handle_call_tool(name: str, arguments: dict[str, Any]) -> list[TextCon
             result = await browser_tools.screenshot(arguments["path"])
         elif name == "browser_close":
             result = await browser_tools.close()
+        elif name == "browser_get_content":
+            content = await browser_tools.get_page_content()
+            result = {
+                "status": "Content retrieved" if content else "Browser not launched",
+                "content": content,
+                "success": content is not None
+            }
+        elif name == "browser_evaluate":
+            value = await browser_tools.evaluate(arguments["script"])
+            result = {
+                "status": "Evaluation successful",
+                "result": value,
+                "success": True
+            }
         
         # ==================== PAGE OBJECT GENERATION ====================
         elif name == "generate_page_object":
