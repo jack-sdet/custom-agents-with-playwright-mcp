@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <NUnit>
+    <NumberOfTestWorkers>4</NumberOfTestWorkers>
+  </NUnit>
+  <TestRunParameters>
+    <Parameter name="BASE_URL" value="https://www.saucedemo.com" />
+    <Parameter name="HEADLESS" value="true" />
+    <Parameter name="SLOW_MO" value="0" />
+    <Parameter name="BROWSER" value="chromium" />
+  </TestRunParameters>
+  <LoggerRunSettings>
+    <Loggers>
+      <Logger friendlyName="console" enabled="True" />
+      <Logger friendlyName="trx" enabled="True">
+        <Configuration>
+          <LogFileName>test-results.trx</LogFileName>
+        </Configuration>
+      </Logger>
+    </Loggers>
+  </LoggerRunSettings>
+</RunSettings>

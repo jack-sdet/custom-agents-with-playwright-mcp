@@ -1,6 +1,8 @@
-# How to Use Playwright MCP Server
+# How to Use Playwright MCP Server (C# / NUnit Variant)
 
-Complete guide to using the Playwright MCP Server for teams starting test automation.
+Complete guide to using the Playwright MCP Server for teams starting **Microsoft.Playwright + NUnit (C#)** automation.
+
+> 🔀 This branch (`playwright-mcp-csharp`) generates **C#** Playwright projects with NUnit. For Python (pytest) see [`main`](../../tree/main); for TypeScript see [`playwright-mcp-typescript`](../../tree/playwright-mcp-typescript).
 
 ## Table of Contents
 - [Getting Started](#getting-started)
@@ -39,20 +41,21 @@ Perfect for teams starting from scratch.
 
 **What it creates:**
 ```
-my-tests/
-├── pages/
-│   └── base_page.py      ← Base class for all page objects
-├── tests/
-│   └── test_sample.py    ← Sample test file
-├── utils/
-│   └── helpers.py        ← Utility functions
-├── fixtures/
-├── data/
-├── reports/
-├── conftest.py           ← Pytest fixtures
-├── pytest.ini            ← Pytest configuration
-├── requirements.txt      ← Dependencies
-└── README.md             ← Project documentation
+MyTests/
+├── Pages/
+│   └── BasePage.cs        ← Base class for all page objects
+├── Tests/
+│   └── SampleTests.cs     ← Sample NUnit test fixture (inherits PageTest)
+├── Utils/
+│   └── Helpers.cs         ← Utility functions
+├── Fixtures/
+├── Data/
+├── TestResults/
+├── MyTests.csproj         ← .NET project file
+├── .runsettings           ← Test runner parameters
+├── appsettings.json       ← Runtime configuration
+├── .gitignore
+└── README.md              ← Project documentation
 ```
 
 ---
@@ -117,26 +120,32 @@ This is one of the most powerful tools - it extracts all elements and creates a 
 > "Generate a page object called 'login' from https://myapp.com/login and save it to ./pages"
 
 **What it generates:**
-```python
-class LoginPage(BasePage):
-    # Locators
-    INPUT_USERNAME = "#username"
-    INPUT_PASSWORD = "#password"
-    BTN_SUBMIT = "button[type='submit']"
-    LINK_FORGOT_PASSWORD = "text=Forgot Password?"
-    
-    def __init__(self, page):
-        super().__init__(page)
-        self.path = "/login"
-    
-    def enter_username(self, text: str):
-        self.fill(self.INPUT_USERNAME, text)
-    
-    def enter_password(self, password: str):
-        self.fill(self.INPUT_PASSWORD, password)
-    
-    def click_submit(self):
-        self.click(self.BTN_SUBMIT)
+```csharp
+using Microsoft.Playwright;
+
+namespace MyTests.Pages;
+
+public class LoginPage : BasePage
+{
+    public string Path { get; } = "/login";
+
+    public ILocator UsernameInput { get; }
+    public ILocator PasswordInput { get; }
+    public ILocator BtnSubmit { get; }
+    public ILocator ForgotPasswordLink { get; }
+
+    public LoginPage(IPage page) : base(page)
+    {
+        UsernameInput = page.Locator("#username");
+        PasswordInput = page.Locator("#password");
+        BtnSubmit = page.Locator("button[type='submit']");
+        ForgotPasswordLink = page.Locator("text=\"Forgot Password?\"");
+    }
+
+    public Task EnterUsernameAsync(string text) => UsernameInput.FillAsync(text);
+    public Task EnterPasswordAsync(string password) => PasswordInput.FillAsync(password);
+    public Task ClickSubmitAsync() => BtnSubmit.ClickAsync();
+}
 ```
 
 ---
@@ -227,26 +236,26 @@ Prevents flaky tests by validating locators against the actual page.
 > "Create a checkout test for https://shop.com with steps: Add to cart, View cart, Fill shipping, Submit order"
 
 **Generates:**
-- `pages/checkout_page.py` - Page Object with locators and methods
-- `tests/test_checkout.py` - Test file with all steps
+- `Pages/CheckoutPage.cs` - Page Object with locators and methods
+- `Tests/CheckoutTests.cs` - NUnit `[TestFixture]` with all steps
 
 ---
 
 ### 13. run_test
 
-**Execute a test file with pytest.**
+**Execute an NUnit test class via `dotnet test --filter`.**
 
 **Example:**
-> "Run the test tests/test_login.py"
+> "Run the test Tests/LoginTests.cs"
 
 ---
 
 ### 14. fix_locators
 
-**Automatically fix broken locators by re-inspecting the page.**
+**Automatically fix broken locators in a `*.cs` page object by re-inspecting the page.**
 
 **Example:**
-> "Fix the locators in tests/test_login.py"
+> "Fix the locators in Pages/LoginPage.cs using https://myapp.com/login"
 
 ---
 
@@ -282,41 +291,54 @@ Simply paste or describe your test steps in Copilot Chat:
 **Generated Files:**
 ```
 test_project/
-├── pages/
-│   ├── base_page.py       # Common methods
-│   ├── login_page.py      # Locators: #user-name, #password, #login-button
-│   ├── products_page.py   # Locators: .inventory_item, #add-to-cart-sauce-labs-backpack
-│   └── cart_page.py       # Locators: .cart_item, .inventory_item_name
-└── tests/
-    └── test_add_to_cart.py  # Complete E2E test matching all steps
+├── Pages/
+│   └── AddToCartPage.cs        # Locators: #user-name, #password, #login-button, #add-to-cart-sauce-labs-backpack, .cart_item, ...
+└── Tests/
+    └── AddToCartTests.cs       # Complete E2E test matching all steps
 ```
 
 **Generated Test Code Example:**
-```python
-def test_add_product_to_cart(self, page):
-    # Step 1: Open browser and go to login page
-    login_page.navigate()
-    login_page.verify_page_loaded()
-    
-    # Step 2-3: Enter credentials
-    login_page.enter_username("standard_user")
-    login_page.enter_password("secret_sauce")
-    
-    # Step 4: Click Login
-    login_page.click_login()
-    products_page.verify_page_loaded()
-    
-    # Step 5-6: Add product to cart
-    products_page.verify_product_visible("Sauce Labs Backpack")
-    products_page.add_backpack_to_cart()
-    products_page.verify_button_changed_to_remove()
-    
-    # Step 7: Verify cart badge
-    products_page.verify_cart_badge_count("1")
-    
-    # Step 8-9: Go to cart and verify
-    products_page.click_shopping_cart()
-    cart_page.verify_product_in_cart("Sauce Labs Backpack", "1")
+```csharp
+using Microsoft.Playwright;
+using Microsoft.Playwright.NUnit;
+using NUnit.Framework;
+using TestProject.Pages;
+
+namespace TestProject.Tests;
+
+[TestFixture]
+public class AddToCartTests : PageTest
+{
+    [Test]
+    [Category("Smoke")]
+    public async Task AddProductToCartAsync()
+    {
+        var addToCartPage = new AddToCartPage(Page);
+
+        // Step 1: Open browser and go to login page
+        await addToCartPage.NavigateAsync();
+        Assert.That(await addToCartPage.IsLoginPageDisplayedAsync(), Is.True);
+
+        // Step 2-3: Enter credentials
+        await addToCartPage.EnterUsernameAsync("standard_user");
+        await addToCartPage.EnterPasswordAsync("secret_sauce");
+
+        // Step 4: Click Login
+        await addToCartPage.ClickLoginAsync();
+        Assert.That(await addToCartPage.IsProductsPageDisplayedAsync(), Is.True);
+
+        // Step 5-6: Add product to cart
+        await addToCartPage.ClickAddToCartBackpackAsync();
+        Assert.That(await addToCartPage.IsRemoveButtonVisibleAsync(), Is.True);
+
+        // Step 7: Verify cart badge
+        Assert.That(await addToCartPage.GetCartBadgeCountAsync(), Is.EqualTo("1"));
+
+        // Step 8-9: Go to cart and verify
+        await addToCartPage.ClickShoppingCartAsync();
+        Assert.That(await addToCartPage.IsCartPageDisplayedAsync(), Is.True);
+    }
+}
 ```
 
 ---
@@ -327,9 +349,9 @@ def test_add_product_to_cart(self, page):
 > "Create login automation test for valid user in https://www.saucedemo.com/"
 
 **Generated Files:**
-- `pages/base_page.py` - Base class
-- `pages/login_page.py` - Login page object
-- `tests/test_login.py` - Login test
+- `Pages/BasePage.cs` - Base class
+- `Pages/LoginPage.cs` - Login page object
+- `Tests/LoginTests.cs` - Login test fixture
 
 ---
 
@@ -348,7 +370,7 @@ def test_add_product_to_cart(self, page):
 > "Create a login test with steps: Enter username, Enter password, Click login button"
 
 **Step 5: Run and Validate**
-> "Run the login test"
+> "Run the test Tests/LoginTests.cs"
 
 ---
 
@@ -379,7 +401,7 @@ def test_add_product_to_cart(self, page):
 > "The locator '#old-username' isn't working. Suggest a fix."
 
 **Step 3: Auto-fix**
-> "Fix locators in tests/test_login.py"
+> "Fix locators in Pages/LoginPage.cs using https://myapp.com/login"
 
 ---
 
@@ -387,10 +409,11 @@ def test_add_product_to_cart(self, page):
 
 ### 1. Start with scaffold_project
 Always create a proper project structure first. It sets up:
-- Base page class with common methods
-- Proper pytest configuration
-- Fixtures for browser management
-- Organized folder structure
+- `BasePage` abstract class with common async methods
+- `.csproj` with Microsoft.Playwright + NUnit + adapters wired up
+- `.runsettings` with `BASE_URL`, `HEADLESS`, `SLOW_MO`, `BROWSER` parameters
+- `appsettings.json` for runtime configuration
+- Organized folder structure (`Pages/`, `Tests/`, `Utils/`, `Fixtures/`, `Data/`)
 
 ### 2. Use generate_page_object
 Don't manually write locators! Let the tool:

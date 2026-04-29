@@ -1,608 +1,484 @@
 """
-Project Scaffold - Create complete automation project structure
-Helps teams without automation experience set up a proper test project.
+Project Scaffold - Create complete Playwright C# (NUnit) project structure.
+Helps teams without automation experience set up a proper C# Playwright test project.
 """
 
+import re
 import os
 from typing import Any, Dict, Optional
 from pathlib import Path
 
 
+def _to_pascal_case(text: str) -> str:
+    words = re.split(r'[\s_\-\.]+', text)
+    return ''.join(w.capitalize() for w in words if w) or "AutomationTests"
+
+
 class ProjectScaffold:
-    """Creates complete automation project structures following best practices."""
-    
+    """Creates complete Playwright C# (NUnit) project structures following best practices."""
+
     def __init__(self):
-        """Initialize project scaffold."""
         pass
-    
+
     async def create_project(
         self,
         project_path: str,
-        project_name: str = "automation_tests",
+        project_name: str = "AutomationTests",
         base_url: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        Create a complete Page Object Model test project structure.
-        
+        Create a complete Page Object Model C# test project structure.
+
         Args:
             project_path: Where to create the project
-            project_name: Name of the project
+            project_name: Name of the project / .NET assembly / namespace (PascalCase recommended)
             base_url: Default base URL for tests
-            
+
         Returns:
             Creation status with file paths
         """
         try:
-            root = Path(project_path) / project_name
-            
-            # Create directory structure
+            namespace = _to_pascal_case(project_name)
+            root = Path(project_path) / namespace
+
             directories = {
-                "pages": root / "pages",
-                "tests": root / "tests",
-                "utils": root / "utils",
-                "fixtures": root / "fixtures",
-                "data": root / "data",
-                "reports": root / "reports",
+                "Pages": root / "Pages",
+                "Tests": root / "Tests",
+                "Utils": root / "Utils",
+                "Fixtures": root / "Fixtures",
+                "Data": root / "Data",
+                "TestResults": root / "TestResults",
             }
-            
+
             for name, dir_path in directories.items():
                 dir_path.mkdir(parents=True, exist_ok=True)
-            
-            # Create files
+
             files_created = []
-            
-            # 1. pytest.ini
-            pytest_ini = root / "pytest.ini"
-            pytest_ini.write_text(self._generate_pytest_ini(base_url), encoding='utf-8')
-            files_created.append(str(pytest_ini))
-            
-            # 2. conftest.py
-            conftest = root / "conftest.py"
-            conftest.write_text(self._generate_conftest(base_url), encoding='utf-8')
-            files_created.append(str(conftest))
-            
-            # 3. requirements.txt
-            requirements = root / "requirements.txt"
-            requirements.write_text(self._generate_requirements(), encoding='utf-8')
-            files_created.append(str(requirements))
-            
-            # 4. Base page class
-            base_page = directories["pages"] / "base_page.py"
-            base_page.write_text(self._generate_base_page(), encoding='utf-8')
+
+            # 1. .csproj
+            csproj = root / f"{namespace}.csproj"
+            csproj.write_text(self._generate_csproj(), encoding='utf-8')
+            files_created.append(str(csproj))
+
+            # 2. .runsettings
+            runsettings = root / ".runsettings"
+            runsettings.write_text(self._generate_runsettings(base_url), encoding='utf-8')
+            files_created.append(str(runsettings))
+
+            # 3. appsettings.json
+            appsettings = root / "appsettings.json"
+            appsettings.write_text(self._generate_appsettings(base_url), encoding='utf-8')
+            files_created.append(str(appsettings))
+
+            # 4. .gitignore
+            gitignore = root / ".gitignore"
+            gitignore.write_text(self._generate_gitignore(), encoding='utf-8')
+            files_created.append(str(gitignore))
+
+            # 5. Base page class
+            base_page = directories["Pages"] / "BasePage.cs"
+            base_page.write_text(self._generate_base_page(namespace), encoding='utf-8')
             files_created.append(str(base_page))
-            
-            # 5. __init__.py files
-            for name, dir_path in directories.items():
-                init_file = dir_path / "__init__.py"
-                init_file.touch(exist_ok=True)
-                files_created.append(str(init_file))
-            
+
             # 6. Sample test file
-            sample_test = directories["tests"] / "test_sample.py"
-            sample_test.write_text(self._generate_sample_test(), encoding='utf-8')
+            sample_test = directories["Tests"] / "SampleTests.cs"
+            sample_test.write_text(self._generate_sample_test(namespace, base_url), encoding='utf-8')
             files_created.append(str(sample_test))
-            
-            # 7. README for the project
+
+            # 7. README
             readme = root / "README.md"
-            readme.write_text(self._generate_readme(project_name, base_url), encoding='utf-8')
+            readme.write_text(self._generate_readme(namespace, base_url), encoding='utf-8')
             files_created.append(str(readme))
-            
-            # 8. Utils - common helpers
-            helpers = directories["utils"] / "helpers.py"
-            helpers.write_text(self._generate_helpers(), encoding='utf-8')
+
+            # 8. Helpers
+            helpers = directories["Utils"] / "Helpers.cs"
+            helpers.write_text(self._generate_helpers(namespace), encoding='utf-8')
             files_created.append(str(helpers))
-            
+
             return {
                 "status": "Project created successfully",
                 "project_path": str(root),
+                "namespace": namespace,
                 "directories": {k: str(v) for k, v in directories.items()},
                 "files_created": files_created,
                 "next_steps": [
                     f"1. cd {root}",
-                    "2. pip install -r requirements.txt",
-                    "3. playwright install",
-                    "4. pytest tests/ -v"
+                    "2. dotnet restore",
+                    "3. dotnet build",
+                    "4. pwsh bin/Debug/net8.0/playwright.ps1 install",
+                    "5. dotnet test --settings .runsettings"
                 ],
                 "success": True
             }
-            
+
         except Exception as e:
             return {
                 "status": "Project creation failed",
                 "error": str(e),
                 "success": False
             }
-    
-    def _generate_pytest_ini(self, base_url: Optional[str]) -> str:
-        """Generate pytest.ini configuration."""
-        base_url_line = f"\nbase_url = {base_url}" if base_url else ""
-        return f'''[pytest]
-testpaths = tests
-python_files = test_*.py
-python_classes = Test*
-python_functions = test_*
-addopts = -v --tb=short --strict-markers
-markers =
-    smoke: Smoke tests - quick validation
-    regression: Full regression tests
-    login: Login related tests
-    checkout: Checkout flow tests{base_url_line}
 
-# Playwright specific
-asyncio_mode = auto
-'''
-    
-    def _generate_conftest(self, base_url: Optional[str]) -> str:
-        """Generate conftest.py with fixtures."""
-        base_url_fixture = f'    return "{base_url}"' if base_url else '    return request.config.getoption("--base-url", default="http://localhost:3000")'
-        
-        return f'''"""
-Pytest Configuration and Fixtures
-Auto-generated by Playwright MCP Server
+    def _generate_csproj(self) -> str:
+        return """<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" Version="1.45.0" />
+    <PackageReference Include="Microsoft.Playwright.NUnit" Version="1.45.0" />
+    <PackageReference Include="NUnit" Version="4.1.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.10.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update=".runsettings">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
 """
 
-import pytest
-from playwright.sync_api import Page, Browser, BrowserContext, sync_playwright
-from typing import Generator
+    def _generate_runsettings(self, base_url: Optional[str]) -> str:
+        url = base_url or "http://localhost:3000"
+        return f"""<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <!-- Playwright NUnit-specific settings:
+       https://playwright.dev/dotnet/docs/test-runners#nunit -->
+  <NUnit>
+    <NumberOfTestWorkers>4</NumberOfTestWorkers>
+  </NUnit>
+  <TestRunParameters>
+    <Parameter name="BASE_URL" value="{url}" />
+    <!-- Set to "false" to run with a visible browser -->
+    <Parameter name="HEADLESS" value="true" />
+    <!-- Slow down each Playwright operation by N ms -->
+    <Parameter name="SLOW_MO" value="0" />
+    <!-- Browser channel: chromium | firefox | webkit -->
+    <Parameter name="BROWSER" value="chromium" />
+  </TestRunParameters>
+  <LoggerRunSettings>
+    <Loggers>
+      <Logger friendlyName="console" enabled="True" />
+      <Logger friendlyName="trx" enabled="True">
+        <Configuration>
+          <LogFileName>test-results.trx</LogFileName>
+        </Configuration>
+      </Logger>
+    </Loggers>
+  </LoggerRunSettings>
+</RunSettings>
+"""
 
+    def _generate_appsettings(self, base_url: Optional[str]) -> str:
+        url = base_url or "http://localhost:3000"
+        return f"""{{
+  "BaseUrl": "{url}",
+  "Browser": "chromium",
+  "Headless": true,
+  "SlowMo": 0,
+  "TimeoutMs": 30000
+}}
+"""
 
-def pytest_addoption(parser):
-    """Add custom command line options."""
-    parser.addoption(
-        "--base-url",
-        action="store",
-        default="{base_url or 'http://localhost:3000'}",
-        help="Base URL for tests"
-    )
-    parser.addoption(
-        "--headed",
-        action="store_true",
-        default=False,
-        help="Run tests in headed mode"
-    )
-    parser.addoption(
-        "--slow-mo",
-        action="store",
-        default=0,
-        type=int,
-        help="Slow down operations by specified milliseconds"
-    )
+    def _generate_gitignore(self) -> str:
+        return """bin/
+obj/
+TestResults/
+playwright-report/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+.env
+*.log
+.DS_Store
+"""
 
+    def _generate_base_page(self, namespace: str) -> str:
+        return f"""using Microsoft.Playwright;
 
-@pytest.fixture(scope="session")
-def browser_type_launch_args(request):
-    """Configure browser launch arguments."""
-    return {{
-        "headless": not request.config.getoption("--headed"),
-        "slow_mo": request.config.getoption("--slow-mo")
+namespace {namespace}.Pages;
+
+/// <summary>
+/// Base Page Class - Foundation for all Page Objects.
+/// All page objects should derive from this class.
+/// Auto-generated by Playwright MCP Server.
+/// </summary>
+public abstract class BasePage
+{{
+    public IPage Page {{ get; }}
+    public int DefaultTimeout {{ get; }} = 30_000;
+
+    protected BasePage(IPage page)
+    {{
+        Page = page;
     }}
 
+    /// <summary>Navigate to a path relative to BaseURL.</summary>
+    public virtual async Task NavigateAsync(string path = "")
+    {{
+        await Page.GotoAsync(path);
+        await WaitForPageLoadAsync();
+    }}
 
-@pytest.fixture(scope="session")
-def base_url(request) -> str:
-    """Get base URL for tests."""
-{base_url_fixture}
+    public Task WaitForPageLoadAsync()
+        => Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
 
+    public Task<string> GetTitleAsync() => Page.TitleAsync();
 
-@pytest.fixture(scope="function")
-def page(browser: Browser, base_url: str) -> Generator[Page, None, None]:
-    """Create a new page for each test."""
-    context = browser.new_context(base_url=base_url)
-    page = context.new_page()
-    
-    # Set default timeout
-    page.set_default_timeout(30000)
-    page.set_default_navigation_timeout(30000)
-    
-    yield page
-    
-    # Cleanup
-    context.close()
+    public string GetUrl() => Page.Url;
 
+    public Task ClickAsync(string selector) => Page.ClickAsync(selector);
 
-@pytest.fixture(scope="session")
-def browser() -> Generator[Browser, None, None]:
-    """Launch browser once per test session."""
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        yield browser
-        browser.close()
+    public Task FillAsync(string selector, string text) => Page.FillAsync(selector, text);
 
+    public async Task<string> GetTextAsync(string selector)
+        => await Page.TextContentAsync(selector) ?? string.Empty;
 
-@pytest.fixture
-def screenshot_on_failure(page: Page, request):
-    """Take screenshot on test failure."""
-    yield
-    if request.node.rep_call.failed:
-        page.screenshot(path=f"reports/{{request.node.name}}_failure.png")
+    public Task<bool> IsVisibleAsync(string selector) => Page.IsVisibleAsync(selector);
 
+    public Task WaitForElementAsync(string selector, int? timeout = null)
+        => Page.WaitForSelectorAsync(selector, new() {{ Timeout = timeout ?? DefaultTimeout }});
 
-@pytest.hookimpl(tryfirst=True, hookwrapper=True)
-def pytest_runtest_makereport(item, call):
-    """Hook to capture test results for screenshot fixture."""
-    outcome = yield
-    rep = outcome.get_result()
-    setattr(item, f"rep_{{rep.when}}", rep)
-'''
-    
-    def _generate_requirements(self) -> str:
-        """Generate requirements.txt."""
-        return '''# Playwright Test Automation Requirements
-# Auto-generated by Playwright MCP Server
+    public Task TakeScreenshotAsync(string name)
+        => Page.ScreenshotAsync(new() {{ Path = $"TestResults/{{name}}.png" }});
 
-# Core Testing
-pytest>=7.4.0
-pytest-playwright>=0.4.3
-pytest-asyncio>=0.21.0
+    // Assertions using Playwright Assertions class
 
-# Playwright
-playwright>=1.40.0
+    public Task ExpectVisibleAsync(string selector)
+        => Assertions.Expect(Page.Locator(selector)).ToBeVisibleAsync();
 
-# Reporting
-pytest-html>=4.0.0
-allure-pytest>=2.13.0
+    public Task ExpectTextAsync(string selector, string text)
+        => Assertions.Expect(Page.Locator(selector)).ToHaveTextAsync(text);
 
-# Utilities
-python-dotenv>=1.0.0
-faker>=20.0.0
-
-# Optional: API Testing
-requests>=2.31.0
-'''
-    
-    def _generate_base_page(self) -> str:
-        """Generate base page class."""
-        return '''"""
-Base Page Class - Foundation for all Page Objects
-All page objects should inherit from this class.
+    public Task ExpectUrlContainsAsync(string text)
+        => Assertions.Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(text));
+}}
 """
 
-from playwright.sync_api import Page, expect, Locator
-from typing import Optional
+    def _generate_sample_test(self, namespace: str, base_url: Optional[str]) -> str:
+        url = base_url or "http://localhost:3000"
+        return f"""using Microsoft.Playwright;
+using Microsoft.Playwright.NUnit;
+using NUnit.Framework;
 
+namespace {namespace}.Tests;
 
-class BasePage:
-    """Base class for all page objects with common functionality."""
-    
-    def __init__(self, page: Page):
-        """
-        Initialize base page.
-        
-        Args:
-            page: Playwright page instance
-        """
-        self.page = page
-        self.timeout = 30000  # Default timeout in milliseconds
-    
-    def navigate(self, path: str = ""):
-        """
-        Navigate to a path relative to base URL.
-        
-        Args:
-            path: Relative path (e.g., '/login', '/products')
-        """
-        self.page.goto(path)
-        self.wait_for_page_load()
-    
-    def wait_for_page_load(self):
-        """Wait for page to be fully loaded."""
-        self.page.wait_for_load_state("domcontentloaded")
-    
-    def get_title(self) -> str:
-        """Get page title."""
-        return self.page.title()
-    
-    def get_url(self) -> str:
-        """Get current URL."""
-        return self.page.url
-    
-    # Common Element Interactions
-    
-    def click(self, selector: str):
-        """
-        Click an element.
-        
-        Args:
-            selector: CSS selector or text
-        """
-        self.page.click(selector)
-    
-    def fill(self, selector: str, text: str):
-        """
-        Fill an input field.
-        
-        Args:
-            selector: CSS selector
-            text: Text to fill
-        """
-        self.page.fill(selector, text)
-    
-    def get_text(self, selector: str) -> str:
-        """
-        Get text content of an element.
-        
-        Args:
-            selector: CSS selector
-            
-        Returns:
-            Element text content
-        """
-        return self.page.text_content(selector) or ""
-    
-    def is_visible(self, selector: str) -> bool:
-        """
-        Check if element is visible.
-        
-        Args:
-            selector: CSS selector
-            
-        Returns:
-            True if visible
-        """
-        return self.page.is_visible(selector)
-    
-    def wait_for_element(self, selector: str, timeout: Optional[int] = None):
-        """
-        Wait for element to be visible.
-        
-        Args:
-            selector: CSS selector
-            timeout: Optional timeout in milliseconds
-        """
-        self.page.wait_for_selector(selector, timeout=timeout or self.timeout)
-    
-    def take_screenshot(self, name: str):
-        """
-        Take a screenshot.
-        
-        Args:
-            name: Screenshot file name
-        """
-        self.page.screenshot(path=f"reports/{name}.png")
-    
-    # Assertions using Playwright expect
-    
-    def expect_visible(self, selector: str):
-        """Assert element is visible."""
-        expect(self.page.locator(selector)).to_be_visible()
-    
-    def expect_text(self, selector: str, text: str):
-        """Assert element has specific text."""
-        expect(self.page.locator(selector)).to_have_text(text)
-    
-    def expect_url_contains(self, text: str):
-        """Assert URL contains text."""
-        expect(self.page).to_have_url(f"*{text}*")
-'''
-    
-    def _generate_sample_test(self) -> str:
-        """Generate sample test file."""
-        return '''"""
-Sample Test File
-Demonstrates the testing patterns and structure.
+/// <summary>
+/// Sample Test - demonstrates the testing patterns and structure.
+/// Auto-generated by Playwright MCP Server.
+/// </summary>
+[TestFixture]
+[Parallelizable(ParallelScope.Self)]
+public class SampleTests : PageTest
+{{
+    [Test]
+    [Category("Smoke")]
+    public async Task PageLoadsSuccessfully()
+    {{
+        await Page.GotoAsync("{url}");
+        var title = await Page.TitleAsync();
+        Assert.That(title, Is.Not.Empty);
+    }}
+
+    [Test]
+    [Category("Smoke")]
+    public async Task PageHasContent()
+    {{
+        await Page.GotoAsync("{url}");
+        await Page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
+        Assert.That(Page.Url, Is.Not.Null.And.Not.Empty);
+    }}
+}}
+
+// Example of how to structure a login test
+// Uncomment and adapt for your application:
+//
+// using {namespace}.Pages;
+//
+// [TestFixture]
+// public class LoginTests : PageTest
+// {{
+//     [Test]
+//     [Category("Smoke")]
+//     public async Task ValidLoginRedirectsToDashboard()
+//     {{
+//         var login = new LoginPage(Page);
+//         await login.NavigateAsync();
+//         await login.EnterUsernameAsync("testuser");
+//         await login.EnterPasswordAsync("password123");
+//         await login.ClickLoginAsync();
+//         await Assertions.Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("dashboard"));
+//     }}
+// }}
 """
 
-import pytest
-from pages.base_page import BasePage
+    def _generate_readme(self, namespace: str, base_url: Optional[str]) -> str:
+        base_url_section = (
+            f"Default base URL: `{base_url}`"
+            if base_url
+            else "Set your base URL in `appsettings.json` or via the `BASE_URL` test parameter in `.runsettings`."
+        )
+        return f"""# {namespace}
 
-
-class TestSample:
-    """Sample test class demonstrating test structure."""
-    
-    @pytest.mark.smoke
-    def test_page_loads(self, page):
-        """Verify the page loads successfully."""
-        base = BasePage(page)
-        base.navigate("/")
-        
-        # Verify page loaded
-        assert base.get_title() != ""
-    
-    @pytest.mark.smoke
-    def test_page_has_content(self, page):
-        """Verify page has expected content."""
-        base = BasePage(page)
-        base.navigate("/")
-        
-        # Page should be loaded
-        base.wait_for_page_load()
-        
-        # URL should be valid
-        assert base.get_url() is not None
-
-
-# Example of how to structure a login test
-# Uncomment and modify for your application
-
-# from pages.login_page import LoginPage
-#
-# class TestLogin:
-#     """Login functionality tests."""
-#     
-#     @pytest.mark.login
-#     def test_valid_login(self, page):
-#         """Test login with valid credentials."""
-#         login = LoginPage(page)
-#         login.navigate()
-#         login.enter_username("testuser")
-#         login.enter_password("password123")
-#         login.click_login()
-#         
-#         # Assert login was successful
-#         login.expect_url_contains("/dashboard")
-'''
-    
-    def _generate_readme(self, project_name: str, base_url: Optional[str]) -> str:
-        """Generate README.md."""
-        return f'''# {project_name}
-
-Playwright Test Automation Project - Auto-generated by Playwright MCP Server
+Playwright C# (NUnit) Automation Project - Auto-generated by Playwright MCP Server
 
 ## Project Structure
 
 ```
-{project_name}/
-├── pages/           # Page Object Model classes
-│   └── base_page.py # Base class for all pages
-├── tests/           # Test files
-│   └── test_sample.py
-├── utils/           # Helper utilities
-├── fixtures/        # Test data fixtures
-├── data/            # Test data files
-├── reports/         # Test reports and screenshots
-├── conftest.py      # Pytest fixtures
-├── pytest.ini       # Pytest configuration
-└── requirements.txt # Python dependencies
+{namespace}/
+├── Pages/                     # Page Object Model classes
+│   └── BasePage.cs            # Base class for all pages
+├── Tests/                     # NUnit test classes (*Tests.cs)
+│   └── SampleTests.cs
+├── Utils/                     # Helper utilities
+├── Fixtures/                  # Test fixtures / data builders
+├── Data/                      # Test data files
+├── TestResults/               # TRX reports & screenshots (generated)
+├── {namespace}.csproj
+├── .runsettings               # Test runner parameters
+├── appsettings.json           # Runtime configuration
+└── README.md
 ```
 
 ## Quick Start
 
-1. **Install dependencies:**
+1. **Restore dependencies & build:**
    ```bash
-   pip install -r requirements.txt
+   dotnet restore
+   dotnet build
    ```
 
-2. **Install Playwright browsers:**
-   ```bash
-   playwright install
+2. **Install Playwright browsers (one-time, after first build):**
+   ```powershell
+   pwsh bin/Debug/net8.0/playwright.ps1 install
    ```
+   *(On Linux/macOS without `pwsh`: `dotnet bin/Debug/net8.0/playwright.dll install`)*
 
 3. **Run tests:**
    ```bash
    # Run all tests
-   pytest tests/ -v
-   
-   # Run smoke tests only
-   pytest tests/ -v -m smoke
-   
-   # Run with headed browser
-   pytest tests/ -v --headed
-   
-   # Run with slow motion (debugging)
-   pytest tests/ -v --headed --slow-mo=500
+   dotnet test --settings .runsettings
+
+   # Run only smoke-tagged tests
+   dotnet test --settings .runsettings --filter "Category=Smoke"
+
+   # Run with TRX report
+   dotnet test --settings .runsettings --logger "trx;LogFileName=results.trx"
    ```
+
+## Headed mode / slow-motion
+
+Edit `.runsettings`:
+```xml
+<Parameter name="HEADLESS" value="false" />
+<Parameter name="SLOW_MO" value="500" />
+```
+Or override per-run:
+```bash
+dotnet test --settings .runsettings -- TestRunParameters.Parameter\\(name=\\"HEADLESS\\",value=\\"false\\"\\)
+```
 
 ## Creating Page Objects
 
-1. Create a new file in `pages/` folder (e.g., `login_page.py`)
-2. Inherit from `BasePage`
-3. Define locators as class attributes
-4. Create methods for page interactions
+1. Create a new file in `Pages/` (e.g., `LoginPage.cs`)
+2. Derive from `BasePage`
+3. Define `ILocator` properties
+4. Add async interaction methods
 
 Example:
-```python
-from pages.base_page import BasePage
+```csharp
+using Microsoft.Playwright;
 
-class LoginPage(BasePage):
-    # Locators
-    USERNAME_INPUT = "#username"
-    PASSWORD_INPUT = "#password"
-    LOGIN_BUTTON = "button[type='submit']"
-    
-    def __init__(self, page):
-        super().__init__(page)
-        self.path = "/login"
-    
-    def enter_username(self, username: str):
-        self.fill(self.USERNAME_INPUT, username)
-    
-    def enter_password(self, password: str):
-        self.fill(self.PASSWORD_INPUT, password)
-    
-    def click_login(self):
-        self.click(self.LOGIN_BUTTON)
+namespace {namespace}.Pages;
+
+public class LoginPage : BasePage
+{{
+    public string Path {{ get; }} = "/login";
+
+    public ILocator UsernameInput {{ get; }}
+    public ILocator PasswordInput {{ get; }}
+    public ILocator LoginButton {{ get; }}
+
+    public LoginPage(IPage page) : base(page)
+    {{
+        UsernameInput = page.Locator("#username");
+        PasswordInput = page.Locator("#password");
+        LoginButton = page.Locator("button[type='submit']");
+    }}
+
+    public Task EnterUsernameAsync(string username) => UsernameInput.FillAsync(username);
+    public Task EnterPasswordAsync(string password) => PasswordInput.FillAsync(password);
+    public Task ClickLoginAsync() => LoginButton.ClickAsync();
+}}
 ```
 
 ## Best Practices
 
-1. **One page object per page/component**
-2. **Keep locators as class constants**
-3. **Use descriptive method names**
-4. **Group tests by feature**
-5. **Use pytest markers for test categorization**
+1. One page object per page/component (`<Name>Page.cs`)
+2. Keep locators as `ILocator` properties initialized in the constructor
+3. Use `async Task` / `Async` suffix for all interaction methods
+4. Tag tests with `[Category("Smoke")]` / `[Category("Regression")]` for filtering
+5. Inherit test classes from `Microsoft.Playwright.NUnit.PageTest` for built-in `Page`/`Context`/`Browser` properties
 
 ## Base URL
 
-{"Default base URL: `" + base_url + "`" if base_url else "Set your base URL in `pytest.ini` or use `--base-url` option"}
+{base_url_section}
 
 ## Reports
 
-Screenshots and reports are saved in the `reports/` folder.
-'''
-    
-    def _generate_helpers(self) -> str:
-        """Generate helper utilities."""
-        return '''"""
-Helper Utilities
-Common utility functions for tests.
+After `dotnet test`, find TRX results in `TestResults/`. View with the .NET Test Explorer in VS / Rider, or convert to HTML with `trx2html`.
 """
 
-import os
-import json
-from typing import Any, Dict, Optional
-from datetime import datetime
+    def _generate_helpers(self, namespace: str) -> str:
+        return f"""using System.Text.Json;
 
+namespace {namespace}.Utils;
 
-def get_env(key: str, default: Optional[str] = None) -> Optional[str]:
-    """
-    Get environment variable.
-    
-    Args:
-        key: Environment variable name
-        default: Default value if not found
-        
-    Returns:
-        Environment variable value
-    """
-    return os.environ.get(key, default)
+/// <summary>Helper utilities for tests.</summary>
+public static class Helpers
+{{
+    public static string? GetEnv(string key, string? defaultValue = null)
+        => Environment.GetEnvironmentVariable(key) ?? defaultValue;
 
+    public static T LoadJsonData<T>(string filepath)
+    {{
+        var json = File.ReadAllText(filepath);
+        return JsonSerializer.Deserialize<T>(json)
+            ?? throw new InvalidOperationException($"Failed to deserialize {{filepath}} to {{typeof(T).Name}}");
+    }}
 
-def load_json_data(filepath: str) -> Dict[str, Any]:
-    """
-    Load JSON test data.
-    
-    Args:
-        filepath: Path to JSON file
-        
-    Returns:
-        Parsed JSON data
-    """
-    with open(filepath, 'r') as f:
-        return json.load(f)
+    public static string GenerateTimestamp()
+        => DateTime.Now.ToString("yyyyMMdd_HHmmss");
 
+    public static string GenerateUniqueEmail(string prefix = "test")
+        => $"{{prefix}}_{{GenerateTimestamp()}}@test.com";
+}}
 
-def generate_timestamp() -> str:
-    """Generate timestamp string for unique naming."""
-    return datetime.now().strftime("%Y%m%d_%H%M%S")
+public static class WaitHelper
+{{
+    public static Task WaitForNetworkIdleAsync(Microsoft.Playwright.IPage page, float timeoutMs = 30_000)
+        => page.WaitForLoadStateAsync(Microsoft.Playwright.LoadState.NetworkIdle, new() {{ Timeout = timeoutMs }});
 
-
-def generate_unique_email(prefix: str = "test") -> str:
-    """
-    Generate unique email for testing.
-    
-    Args:
-        prefix: Email prefix
-        
-    Returns:
-        Unique email address
-    """
-    timestamp = generate_timestamp()
-    return f"{prefix}_{timestamp}@test.com"
-
-
-class WaitHelper:
-    """Helper class for custom waits."""
-    
-    @staticmethod
-    def wait_for_network_idle(page, timeout: int = 30000):
-        """Wait for network to be idle."""
-        page.wait_for_load_state("networkidle", timeout=timeout)
-    
-    @staticmethod
-    def wait_for_url_change(page, initial_url: str, timeout: int = 30000):
-        """Wait for URL to change from initial."""
-        page.wait_for_function(
-            f"() => window.location.href !== '{initial_url}'",
-            timeout=timeout
-        )
-'''
+    public static Task WaitForUrlChangeAsync(Microsoft.Playwright.IPage page, string initialUrl, float timeoutMs = 30_000)
+        => page.WaitForFunctionAsync(
+            "url => window.location.href !== url",
+            initialUrl,
+            new() {{ Timeout = timeoutMs }}
+        );
+}}
+"""

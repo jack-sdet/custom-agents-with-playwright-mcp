@@ -1,6 +1,7 @@
 """
-Playwright MCP Server - Intelligent Test Generation and Automation
-Helps teams without automation experience get started with Playwright testing.
+Playwright MCP Server - Intelligent Test Generation and Automation (C# / NUnit variant)
+Helps teams without automation experience get started with Microsoft.Playwright + NUnit testing.
+Generates Playwright C# projects with NUnit test classes and PageTest-based fixtures.
 
 Tools provided:
 - Browser automation (launch, navigate, click, fill, screenshot)
@@ -54,7 +55,7 @@ async def handle_list_tools() -> list[Tool]:
         # ==================== PROJECT SETUP ====================
         Tool(
             name="scaffold_project",
-            description="Create a complete Page Object Model test project structure with all necessary files (conftest.py, pytest.ini, base_page.py, sample tests). Perfect for teams starting automation from scratch.",
+            description="Create a complete Playwright C# (NUnit) Page Object Model project structure with all necessary files (.csproj, .runsettings, appsettings.json, BasePage.cs, SampleTests.cs). Perfect for teams starting automation from scratch.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -64,8 +65,8 @@ async def handle_list_tools() -> list[Tool]:
                     },
                     "project_name": {
                         "type": "string",
-                        "default": "automation_tests",
-                        "description": "Name of the project folder"
+                        "default": "AutomationTests",
+                        "description": "Name of the project (also used as the .NET assembly name and root namespace; PascalCase recommended)"
                     },
                     "base_url": {
                         "type": "string",
@@ -201,7 +202,7 @@ async def handle_list_tools() -> list[Tool]:
                     },
                     "output_path": {
                         "type": "string",
-                        "description": "Directory to save the page object file (e.g., './pages')"
+                        "description": "Directory to save the page object .cs file (e.g., './Pages'). File name is derived as '<PageName>Page.cs' (PascalCase). Namespace is auto-derived from the nearest *.csproj."
                     },
                     "url": {
                         "type": "string",
@@ -288,7 +289,7 @@ async def handle_list_tools() -> list[Tool]:
         # ==================== TEST GENERATION ====================
         Tool(
             name="create_test",
-            description="Create a complete test with page object based on user requirements. Inspects the page, generates a Page Object class, and creates a pytest test file.",
+            description="Create a complete Playwright C# (NUnit) test class with page object based on user requirements. Inspects the page, generates a Page Object class (.cs) and an NUnit [TestFixture] inheriting Microsoft.Playwright.NUnit.PageTest.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -307,7 +308,7 @@ async def handle_list_tools() -> list[Tool]:
                     },
                     "output_path": {
                         "type": "string",
-                        "description": "Directory to save test files (e.g., './test_project' or 'C:/Projects/my-tests'). Creates 'tests/' and 'pages/' subdirectories."
+                        "description": "Directory of an existing Playwright C# project (containing the .csproj). Creates 'Tests/<Name>Tests.cs' and 'Pages/<Name>Page.cs'."
                     }
                 },
                 "required": ["test_name", "url", "steps"]
@@ -315,13 +316,13 @@ async def handle_list_tools() -> list[Tool]:
         ),
         Tool(
             name="run_test",
-            description="Run a generated test and validate it",
+            description="Run a generated Playwright C# (NUnit) test class via `dotnet test --filter`.",
             inputSchema={
                 "type": "object",
                 "properties": {
                     "test_file": {
                         "type": "string",
-                        "description": "Absolute path to test file to run (e.g., 'c:/project/tests/test_login.py')"
+                        "description": "Absolute path to *.cs test file to run (e.g., 'C:/project/Tests/LoginTests.cs')"
                     }
                 },
                 "required": ["test_file"]
@@ -362,7 +363,7 @@ async def handle_call_tool(name: str, arguments: dict[str, Any]) -> list[TextCon
         if name == "scaffold_project":
             result = await project_scaffold.create_project(
                 project_path=arguments["project_path"],
-                project_name=arguments.get("project_name", "automation_tests"),
+                project_name=arguments.get("project_name", "AutomationTests"),
                 base_url=arguments.get("base_url")
             )
         

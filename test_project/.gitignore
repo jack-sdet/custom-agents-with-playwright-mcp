@@ -1,0 +1,11 @@
+bin/
+obj/
+TestResults/
+playwright-report/
+*.user
+*.suo
+.vs/
+.idea/
+.env
+*.log
+.DS_Store

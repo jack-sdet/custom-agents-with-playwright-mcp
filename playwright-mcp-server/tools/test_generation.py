@@ -1,34 +1,70 @@
 """
-Test Generator - Creates test files and page objects
-Generates complete Page Object Model tests based on inspected elements.
+Test Generator - Creates C# (NUnit + Microsoft.Playwright) test files and page objects.
+Generates complete POM-style tests based on inspected elements.
 """
 
-import os
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Set
 from pathlib import Path
 
 
+CS_RESERVED: Set[str] = {
+    "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
+    "checked", "class", "const", "continue", "decimal", "default", "delegate",
+    "do", "double", "else", "enum", "event", "explicit", "extern", "false",
+    "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit",
+    "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
+    "new", "null", "object", "operator", "out", "override", "params", "private",
+    "protected", "public", "readonly", "ref", "return", "sbyte", "sealed", "short",
+    "sizeof", "stackalloc", "static", "string", "struct", "switch", "this", "throw",
+    "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort",
+    "using", "virtual", "void", "volatile", "while", "page",
+}
+
+
+def _sanitize_csharp(name: str, *, pascal: bool = True) -> str:
+    if not name:
+        return "Element" if pascal else "element"
+    if name[0].isdigit():
+        name = "_" + name
+    if name.lower() in CS_RESERVED:
+        name = name + "_"
+    return name
+
+
 class TestGenerator:
-    """Generates test files and page object classes."""
-    
+    """Generates C# (NUnit) test files and page object classes."""
+
     def __init__(self):
-        """Initialize test generator."""
-        # Default path - can be overridden
-        self.test_project_root = None
-        self.tests_dir = None
-        self.pages_dir = None
-    
+        self.test_project_root: Optional[Path] = None
+        self.tests_dir: Optional[Path] = None
+        self.pages_dir: Optional[Path] = None
+
     def _setup_paths(self, output_path: Optional[str] = None):
-        """Setup output paths."""
         if output_path:
             self.test_project_root = Path(output_path)
         else:
-            # Default to current working directory
             self.test_project_root = Path.cwd()
-        
-        self.tests_dir = self.test_project_root / "tests"
-        self.pages_dir = self.test_project_root / "pages"
-    
+        self.tests_dir = self.test_project_root / "Tests"
+        self.pages_dir = self.test_project_root / "Pages"
+
+    @staticmethod
+    def _to_pascal_case(text: str) -> str:
+        words = re.split(r'[\s_\-\.]+', text)
+        return ''.join(w.capitalize() for w in words if w) or "Element"
+
+    def _derive_namespace(self) -> str:
+        """Find a *.csproj walking up from test_project_root and return ProjectName."""
+        try:
+            cur = self.test_project_root.resolve()
+            for parent in [cur, *cur.parents]:
+                csprojs = list(parent.glob("*.csproj"))
+                if csprojs:
+                    return csprojs[0].stem
+            return self._to_pascal_case(cur.name) or "AutomationTests"
+        except Exception:
+            return "AutomationTests"
+
     async def create_test(
         self,
         test_name: str,
@@ -38,37 +74,19 @@ class TestGenerator:
         element_inspector: Any,
         output_path: Optional[str] = None
     ) -> Dict[str, Any]:
-        """
-        Create a complete test with page object.
-        
-        Args:
-            test_name: Name of the test (e.g., 'login', 'checkout')
-            url: URL to test
-            steps: List of test steps
-            browser_tools: Browser tools instance
-            element_inspector: Element inspector instance
-            output_path: Directory to save test files (optional)
-            
-        Returns:
-            Generation status with file paths
-        """
+        """Create a complete C# NUnit test with page object."""
         try:
-            # Setup paths
             self._setup_paths(output_path)
-            
-            # Ensure directories exist
             self.tests_dir.mkdir(parents=True, exist_ok=True)
             self.pages_dir.mkdir(parents=True, exist_ok=True)
-            
-            # Initialize __init__.py files
-            (self.tests_dir / "__init__.py").touch(exist_ok=True)
-            (self.pages_dir / "__init__.py").touch(exist_ok=True)
-            
-            # File paths
-            test_file = self.tests_dir / f"test_{test_name}.py"
-            page_file = self.pages_dir / f"{test_name}_page.py"
-            
-            # Check if files already exist
+
+            base_namespace = self._derive_namespace()
+            page_class = self._to_pascal_case(test_name) + "Page"
+            test_class = self._to_pascal_case(test_name) + "Tests"
+
+            test_file = self.tests_dir / f"{test_class}.cs"
+            page_file = self.pages_dir / f"{page_class}.cs"
+
             if test_file.exists():
                 return {
                     "status": "Test already exists",
@@ -77,201 +95,243 @@ class TestGenerator:
                     "success": False,
                     "message": "Test file already exists. Use a different name or delete the existing file."
                 }
-            
-            # Launch browser if not already launched
+
             if not browser_tools.state["browser"]:
                 await browser_tools.launch()
-            
-            # Navigate to URL
+
             await browser_tools.navigate(url)
-            
-            # Inspect page to find elements for all steps
-            elements_by_step = {}
+
+            elements_by_step: Dict[str, List[Dict[str, Any]]] = {}
             for step in steps:
                 inspection = await element_inspector.inspect(step)
                 if inspection.get("success"):
                     elements_by_step[step] = inspection.get("elements", [])
-            
-            # Generate page object
-            page_object_code = self._generate_page_object(test_name, url, elements_by_step)
-            
-            # Generate test file
-            test_code = self._generate_test_file(test_name, steps, elements_by_step)
-            
-            # Write files
+
+            page_object_code = self._generate_page_object(
+                test_name, page_class, base_namespace, url, elements_by_step
+            )
+            test_code = self._generate_test_file(
+                test_name, test_class, page_class, base_namespace, steps, elements_by_step
+            )
+
             page_file.write_text(page_object_code, encoding='utf-8')
             test_file.write_text(test_code, encoding='utf-8')
-            
+
             return {
                 "status": "Test created successfully",
                 "test_file": str(test_file),
                 "page_file": str(page_file),
+                "namespace": base_namespace,
+                "page_class": page_class,
+                "test_class": test_class,
                 "steps": steps,
                 "elements_found": {step: len(elems) for step, elems in elements_by_step.items()},
                 "success": True
             }
-            
+
         except Exception as e:
             return {
                 "status": "Test creation failed",
                 "error": str(e),
                 "success": False
             }
-    
+
+    def _step_to_method_name(self, step: str) -> str:
+        return _sanitize_csharp(self._to_pascal_case(step) + "Async", pascal=True)
+
     def _generate_page_object(
         self,
         test_name: str,
+        page_class: str,
+        base_namespace: str,
         url: str,
         elements_by_step: Dict[str, List[Dict[str, Any]]]
     ) -> str:
-        """Generate page object class code."""
-        class_name = ''.join(word.capitalize() for word in test_name.split('_')) + 'Page'
-        
-        # Collect all unique locators
-        locators = {}
+        """Generate C# page object class code."""
+        used_names: Set[str] = set()
+        locator_decls: List[Dict[str, Any]] = []
+
         for step, elements in elements_by_step.items():
-            if elements:
-                for i, elem_data in enumerate(elements[:3]):  # Top 3 elements per step
-                    locator = elem_data.get('locator', {})
-                    element_info = elem_data.get('element', {})
-                    
-                    # Create locator name
-                    step_clean = step.lower().replace(' ', '_')
-                    locator_name = f"{step_clean}_{i}" if i > 0 else step_clean
-                    
-                    locators[locator_name] = {
-                        'value': locator.get('playwright', ''),
-                        'description': elem_data.get('description', ''),
-                        'strategy': locator.get('strategy', 'css')
-                    }
-        
-        code = f'''"""
-Page Object for {test_name.replace('_', ' ').title()}
-Auto-generated by Playwright MCP Server
+            if not elements:
+                continue
+            for i, elem_data in enumerate(elements[:3]):
+                locator_obj = elem_data.get('locator', {})
+                element_info = elem_data.get('element', {})
+                selector = locator_obj.get('playwright', '')
+                if not selector:
+                    continue
+                base = self._to_pascal_case(step)
+                if i > 0:
+                    base = f"{base}{i}"
+                base = _sanitize_csharp(base + "Locator", pascal=True)
+                final = base
+                n = 1
+                while final in used_names:
+                    final = f"{base}{n}"
+                    n += 1
+                used_names.add(final)
+                locator_decls.append({
+                    "name": final,
+                    "selector": selector,
+                    "description": elem_data.get('description', ''),
+                    "step": step,
+                    "is_primary": (i == 0),
+                    "tag": element_info.get('tagName', ''),
+                    "type": element_info.get('type', ''),
+                })
+
+        title = test_name.replace('_', ' ').title()
+
+        code = f"""using Microsoft.Playwright;
+
+namespace {base_namespace}.Pages;
+
+/// <summary>
+/// Page Object for {title}.
+/// Auto-generated by Playwright MCP Server.
+/// </summary>
+public class {page_class}
+{{
+    public IPage Page {{ get; }}
+    public string Url {{ get; }} = "{url}";
+
 """
 
-from playwright.sync_api import Page, expect
+        for decl in locator_decls:
+            comment = f" // {decl['description']}" if decl['description'] else ""
+            code += f"    public ILocator {decl['name']} {{ get; }}{comment}\n"
 
+        # Constructor
+        code += f"\n    public {page_class}(IPage page)\n    {{\n        Page = page;\n"
+        for decl in locator_decls:
+            sel = decl["selector"].replace("\\", "\\\\").replace("\"", "\\\"")
+            code += f"        {decl['name']} = page.Locator(\"{sel}\");\n"
+        code += "    }\n"
 
-class {class_name}:
-    """Page object for {url}"""
-    
-    def __init__(self, page: Page):
-        """
-        Initialize page object.
-        
-        Args:
-            page: Playwright page instance
-        """
-        self.page = page
-        self.url = "{url}"
-'''
-        
-        # Add locators as class properties
-        code += "\n        # Locators\n"
-        for name, locator in locators.items():
-            code += f"        self.{name}_locator = '{locator['value']}'  # {locator['description']}\n"
-        
-        # Add navigation method
-        code += f'''
-    
-    def navigate(self):
-        """Navigate to the page."""
-        self.page.goto(self.url)
-'''
-        
-        # Add interaction methods based on steps
+        # NavigateAsync
+        code += (
+            "\n    public Task NavigateAsync()\n"
+            "        => Page.GotoAsync(Url);\n"
+        )
+
+        seen_methods: Set[str] = set()
         for step, elements in elements_by_step.items():
-            if elements:
-                method_name = step.lower().replace(' ', '_').replace('-', '_')
-                top_element = elements[0]
-                locator = top_element.get('locator', {})
-                element_info = top_element.get('element', {})
-                
-                # Determine method type based on element
-                if element_info.get('tagName') in ['input', 'textarea']:
-                    if element_info.get('type') == 'password':
-                        code += f'''
-    def {method_name}(self, password: str):
-        """Fill password field: {top_element.get('description', '')}"""
-        self.page.fill('{locator.get('playwright', '')}', password)
-'''
-                    else:
-                        code += f'''
-    def {method_name}(self, text: str):
-        """Fill field: {top_element.get('description', '')}"""
-        self.page.fill('{locator.get('playwright', '')}', text)
-'''
-                elif element_info.get('tagName') in ['button', 'a'] or 'click' in step.lower():
-                    code += f'''
-    def {method_name}(self):
-        """Click: {top_element.get('description', '')}"""
-        self.page.click('{locator.get('playwright', '')}')
-'''
+            if not elements:
+                continue
+            method_name = self._step_to_method_name(step)
+            base_method = method_name
+            n = 1
+            while method_name in seen_methods:
+                method_name = f"{base_method}{n}"
+                n += 1
+            seen_methods.add(method_name)
+
+            primary = next(
+                (d for d in locator_decls if d["step"] == step and d["is_primary"]),
+                None
+            )
+            if not primary:
+                continue
+            tag = primary["tag"]
+            el_type = primary["type"]
+            description = elements[0].get('description', '')
+            doc = f"\n    /// <summary>{description}</summary>\n" if description else "\n"
+
+            if tag in ['input', 'textarea']:
+                if el_type == 'password':
+                    code += (
+                        f"{doc}"
+                        f"    public Task {method_name}(string password)\n"
+                        f"        => {primary['name']}.FillAsync(password);\n"
+                    )
                 else:
-                    code += f'''
-    def {method_name}(self):
-        """Interact with: {top_element.get('description', '')}"""
-        self.page.click('{locator.get('playwright', '')}')
-'''
-        
+                    code += (
+                        f"{doc}"
+                        f"    public Task {method_name}(string text)\n"
+                        f"        => {primary['name']}.FillAsync(text);\n"
+                    )
+            else:
+                code += (
+                    f"{doc}"
+                    f"    public Task {method_name}()\n"
+                    f"        => {primary['name']}.ClickAsync();\n"
+                )
+
+        code += "}\n"
         return code
-    
+
     def _generate_test_file(
         self,
         test_name: str,
+        test_class: str,
+        page_class: str,
+        base_namespace: str,
         steps: List[str],
         elements_by_step: Dict[str, List[Dict[str, Any]]]
     ) -> str:
-        """Generate test file code."""
-        class_name = ''.join(word.capitalize() for word in test_name.split('_')) + 'Page'
-        
-        code = f'''"""
-Test for {test_name.replace('_', ' ').title()}
-Auto-generated by Playwright MCP Server
+        """Generate NUnit C# test class."""
+        instance_name = _sanitize_csharp(self._to_pascal_case(test_name) + "Page", pascal=True)
+        # camelCase the local var
+        instance_var = instance_name[0].lower() + instance_name[1:]
+        title = test_name.replace('_', ' ').title()
+        test_method = _sanitize_csharp(self._to_pascal_case(test_name) + "Async", pascal=True)
+
+        code = f"""using Microsoft.Playwright;
+using Microsoft.Playwright.NUnit;
+using NUnit.Framework;
+using {base_namespace}.Pages;
+
+namespace {base_namespace}.Tests;
+
+/// <summary>
+/// Tests for {title}.
+/// Auto-generated by Playwright MCP Server.
+/// </summary>
+[TestFixture]
+[Parallelizable(ParallelScope.Self)]
+public class {test_class} : PageTest
+{{
+    [Test]
+    [Category("Smoke")]
+    public async Task {test_method}()
+    {{
+        var {instance_var} = new {page_class}(Page);
+        await {instance_var}.NavigateAsync();
+
 """
 
-import pytest
-from playwright.sync_api import Page, expect
-from pages.{test_name}_page import {class_name}
-
-
-def test_{test_name}(page: Page):
-    """Test {test_name.replace('_', ' ')} functionality."""
-    # Initialize page object
-    {test_name}_page = {class_name}(page)
-    
-    # Navigate to page
-    {test_name}_page.navigate()
-    
-    # Test steps
-'''
-        
-        # Add test steps as method calls
+        seen_methods: Set[str] = set()
         for i, step in enumerate(steps, 1):
-            method_name = step.lower().replace(' ', '_').replace('-', '_')
-            
-            # Try to determine if this is a fill or click action
-            if elements_by_step.get(step):
-                element = elements_by_step[step][0].get('element', {})
-                
-                if element.get('tagName') in ['input', 'textarea']:
-                    if element.get('type') == 'password':
-                        code += f"    {test_name}_page.{method_name}('TestPassword123')\n"
+            method_name = self._step_to_method_name(step)
+            base_method = method_name
+            n = 1
+            while method_name in seen_methods:
+                method_name = f"{base_method}{n}"
+                n += 1
+            seen_methods.add(method_name)
+
+            elements = elements_by_step.get(step, [])
+            if elements:
+                element_info = elements[0].get('element', {})
+                tag = element_info.get('tagName', '')
+                el_type = element_info.get('type', '')
+                if tag in ['input', 'textarea']:
+                    if el_type == 'password':
+                        code += f"        await {instance_var}.{method_name}(\"TestPassword123\");\n"
                     else:
-                        placeholder = element.get('placeholder', 'test value')
-                        code += f"    {test_name}_page.{method_name}('test_{method_name}')\n"
+                        slug = re.sub(r'[^a-z0-9]+', '_', step.lower()).strip('_') or "value"
+                        code += f"        await {instance_var}.{method_name}(\"test_{slug}\");\n"
                 else:
-                    code += f"    {test_name}_page.{method_name}()\n"
+                    code += f"        await {instance_var}.{method_name}();\n"
             else:
-                code += f"    # TODO: Implement step: {step}\n"
-            
-            code += f"    page.wait_for_timeout(1000)  # Wait for step {i} to complete\n\n"
-        
-        # Add basic assertion
-        code += '''    # Verify test completed
-    # TODO: Add specific assertions based on expected outcome
-    assert page.url is not None
-'''
-        
+                code += f"        // TODO: Implement step: {step}\n"
+            code += f"        await Page.WaitForTimeoutAsync(500); // Step {i}\n\n"
+
+        code += (
+            "        // Verify test completed\n"
+            "        // TODO: Add specific assertions based on expected outcome\n"
+            "        Assert.That(Page.Url, Is.Not.Null.And.Not.Empty);\n"
+            "    }\n"
+            "}\n"
+        )
         return code

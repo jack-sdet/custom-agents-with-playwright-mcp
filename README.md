@@ -1,8 +1,11 @@
-# Playwright MCP Server
+# Playwright MCP Server — C# (NUnit) Variant
 
 **Intelligent Test Generation and Automation for Teams using Model Context Protocol**
 
-This custom MCP server helps teams without automation experience get started with Playwright testing. It provides AI-powered browser automation, project scaffolding, Page Object generation, and test creation.
+> 🔀 **Branch:** `playwright-mcp-csharp` — generates **Microsoft.Playwright + NUnit (C#)** projects.
+> Other variants: [`main`](../../tree/main) (Python / pytest) · [`playwright-mcp-typescript`](../../tree/playwright-mcp-typescript) (Playwright Test / TypeScript)
+
+This custom MCP server helps teams without automation experience get started with **Microsoft.Playwright + NUnit (C#)** testing. It provides AI-powered browser automation, project scaffolding, Page Object generation, and test creation.
 
 ## 🚀 Quick Start for Teams
 
@@ -45,8 +48,8 @@ Teams that:
 ## ✨ Features
 
 ### 🚀 Project Scaffolding
-- Create complete POM project structure in one command
-- Generates conftest.py, pytest.ini, base_page.py, sample tests
+- Create a complete Playwright C# (NUnit) project structure in one command
+- Generates `<Project>.csproj`, `.runsettings`, `appsettings.json`, `BasePage.cs`, `SampleTests.cs`
 - Ready-to-run automation framework
 
 ### 📄 Page Object Generation
@@ -67,7 +70,7 @@ Teams that:
 
 ### 🧪 Test Generation & Execution
 - Create tests from natural language descriptions
-- Run tests with pytest
+- Run tests with `dotnet test`
 - Auto-fix broken locators
 
 ## 📁 Project Structure
@@ -88,7 +91,7 @@ MCP-Template/
 │       ├── test_generation.py   ← Test file generation
 │       └── test_runner.py       ← Test execution & fixing
 │
-├── test_project/                ← Sample test project
+├── test_project/                ← Sample Playwright C# (NUnit) project (TestProject.csproj, Pages/*.cs, Tests/*.cs)
 ├── README.md
 └── USAGE.md
 ```
@@ -151,7 +154,7 @@ The `.vscode/mcp.json` file is already configured:
 ### Page Object Generation
 | Tool | Description |
 |------|-------------|
-| `generate_page_object` | Auto-generate Page Object class from current page |
+| `generate_page_object` | Auto-generate C# Page Object class (`<Name>Page.cs`) from current page |
 | `extract_elements` | Get all interactive elements with best locators |
 
 ### Locator Validation
@@ -168,9 +171,9 @@ The `.vscode/mcp.json` file is already configured:
 ### Test Generation & Execution
 | Tool | Description |
 |------|-------------|
-| `create_test` | Create test file with page object |
-| `run_test` | Run tests with pytest |
-| `fix_locators` | Auto-fix broken locators |
+| `create_test` | Create NUnit `[TestFixture]` test class with `<Name>Page.cs` page object |
+| `run_test` | Run tests via `dotnet test --filter` |
+| `fix_locators` | Auto-fix broken locators in C# page objects |
 
 ## 🚀 Quick Start Examples
 
@@ -198,13 +201,12 @@ Simply provide test steps and the MCP server will:
 **What gets generated:**
 ```
 test_project/
-├── pages/
-│   ├── base_page.py      ← Common methods
-│   ├── login_page.py     ← Login page locators & actions
-│   ├── products_page.py  ← Products page locators & actions
-│   └── cart_page.py      ← Cart page locators & actions
-└── tests/
-    └── test_add_to_cart.py  ← Complete E2E test
+├── Pages/
+│   └── AddToCartPage.cs     ← Login + Products + Cart locators & actions
+├── Tests/
+│   └── AddToCartTests.cs    ← Complete E2E test
+├── TestProject.csproj
+└── .runsettings
 ```
 
 ### 2. Simple Login Test
@@ -283,11 +285,9 @@ See [USAGE.md](USAGE.md) for:
 
 ## 📋 Requirements
 
-- Python 3.8+
-- VS Code with GitHub Copilot
-- MCP SDK 0.9.0+
-- Playwright 1.40.0+
-- Pytest 7.4.0+
+- **MCP Server runtime:** Python 3.8+, MCP SDK 0.9.0+, Playwright (Python) 1.40.0+ — used for live browser inspection by the MCP tools.
+- **Generated test projects:** .NET SDK 8.0+, Microsoft.Playwright 1.45+, NUnit 4.x, PowerShell (`pwsh`) for the one-time `playwright.ps1 install` step.
+- VS Code with GitHub Copilot.
 
 ## 🤝 For Teams
 

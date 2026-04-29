@@ -1,4 +1,6 @@
-# Copilot Instructions for Playwright MCP Template
+# Copilot Instructions for Playwright MCP Template (C# / NUnit variant)
+
+> This branch (`playwright-mcp-csharp`) generates **Playwright C# (NUnit)** projects (`<Name>Tests.cs` + Page Object `<Name>Page.cs`).
 
 ## When Creating Automation Tests
 
@@ -18,11 +20,11 @@ When the user asks to create an automation test, ALWAYS follow this workflow usi
 
 4. **Generate Page Objects**
    - Use `generate_page_object` for each page
-   - Save to `test_project/pages/`
+   - Save to `test_project/Pages/` (file name: `<Name>Page.cs`, PascalCase)
 
 5. **Create Test File**
    - Use `create_test` to generate the test
-   - Save to `test_project/tests/`
+   - Save to `test_project/Tests/` (file name: `<Name>Tests.cs`, PascalCase)
 
 6. **Close Browser**
    - Use `browser_close` when done
@@ -45,19 +47,19 @@ You should:
 1. `browser_launch` → chromium, headless=false
 2. `browser_navigate` → to login URL
 3. `inspect_elements` → find username, password, button locators
-4. `generate_page_object` → create login_page.py
-5. `create_test` → create test_login.py
+4. `generate_page_object` → create `LoginPage.cs`
+5. `create_test` → create `LoginTests.cs`
 6. `browser_close`
 
 ### Project Structure
 
 ```
 test_project/
-├── pages/           ← Page Objects go here
-│   ├── base_page.py
-│   └── [page]_page.py
-├── tests/           ← Test files go here
-│   └── test_[feature].py
-├── conftest.py
-└── pytest.ini
+├── Pages/                  ← Page Objects (C#)
+│   ├── BasePage.cs
+│   └── [Name]Page.cs
+├── Tests/                  ← NUnit test fixtures
+│   └── [Feature]Tests.cs
+├── TestProject.csproj
+└── .runsettings
 ```
