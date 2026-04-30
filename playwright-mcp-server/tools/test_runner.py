@@ -173,15 +173,44 @@ class TestRunner:
                ("playwright.ps1 install" in output) or \
                ("playwright install" in output.lower() and "browsers" in output.lower())
 
+    @staticmethod
+    def _read_url_from_page_object(page_object_file: str) -> Optional[str]:
+        """Extract the `Url` constant declared on a generated Page Object .cs file.
+
+        Supports both:
+            public string Url { get; } = "https://example.com/path";
+            public const string Url = "https://example.com/path";
+        """
+        try:
+            path = Path(page_object_file)
+            if not path.exists():
+                return None
+            text = path.read_text(encoding="utf-8")
+            patterns = [
+                r'public\s+string\s+Url\s*\{\s*get;\s*\}\s*=\s*"([^"]+)"',
+                r'public\s+const\s+string\s+Url\s*=\s*"([^"]+)"',
+                r'public\s+static\s+(?:readonly\s+)?string\s+Url\s*=\s*"([^"]+)"',
+            ]
+            for pattern in patterns:
+                m = re.search(pattern, text)
+                if m:
+                    return m.group(1)
+        except Exception:
+            return None
+        return None
+
     async def fix_locators(
         self,
         test_file: str,
         page_object_file: str,
-        url: str,
         browser_tools: Any,
-        element_inspector: Any
+        element_inspector: Any,
+        url: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Fix broken locators by re-inspecting the page and rewriting the page object .cs file."""
+        """Fix broken locators by re-inspecting the page and rewriting the page object .cs file.
+
+        `url` is optional: if omitted, the Page Object's `Url` constant is used.
+        """
         try:
             test_result = await self.run_test(test_file)
 
@@ -194,9 +223,18 @@ class TestRunner:
 
             broken_locators = test_result.get("locator_errors", [])
 
+            resolved_url = url or self._read_url_from_page_object(page_object_file)
+            if not resolved_url:
+                return {
+                    "status": "Cannot heal: no URL provided and no `Url` constant found in Page Object",
+                    "page_object_file": page_object_file,
+                    "broken_locators": broken_locators,
+                    "success": False,
+                }
+
             if not browser_tools.state["browser"]:
                 await browser_tools.launch()
-            await browser_tools.navigate(url)
+            await browser_tools.navigate(resolved_url)
 
             purposes = [self._extract_purpose_from_locator(loc["locator"]) for loc in broken_locators]
 

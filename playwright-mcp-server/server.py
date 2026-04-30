@@ -26,6 +26,7 @@ from tools.test_generation import TestGenerator
 from tools.test_runner import TestRunner
 from tools.project_scaffold import ProjectScaffold
 from tools.page_object_generator import PageObjectGenerator, LocatorValidator
+from tools.failure_triage import FailureTriage
 
 # Global state for browser management
 browser_state = {
@@ -46,6 +47,7 @@ test_runner = TestRunner()
 project_scaffold = ProjectScaffold()
 page_object_generator = PageObjectGenerator(browser_state)
 locator_validator = LocatorValidator(browser_state)
+failure_triage = FailureTriage()
 
 
 @server.list_tools()
@@ -330,7 +332,7 @@ async def handle_list_tools() -> list[Tool]:
         ),
         Tool(
             name="fix_locators",
-            description="Automatically fix broken locators in a test by re-inspecting the page",
+            description="Automatically fix broken locators in a test by re-inspecting the page. If `url` is omitted, the URL is read from the Page Object's `Url` constant.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -344,10 +346,34 @@ async def handle_list_tools() -> list[Tool]:
                     },
                     "url": {
                         "type": "string",
-                        "description": "URL to re-inspect"
+                        "description": "Optional URL to re-inspect. Falls back to the `Url` constant declared in the Page Object .cs file."
                     }
                 },
-                "required": ["test_file", "page_object_file", "url"]
+                "required": ["test_file", "page_object_file"]
+            }
+        ),
+
+        # ==================== FAILURE TRIAGE (self-healing gate) ====================
+        Tool(
+            name="classify_failure",
+            description="Classify a failed `dotnet test` run into locator-drift | application-bug | environment | test-data | unknown. Used as the gate before invoking the self-healing locator agent. Returns `heal_recommended` (bool) - only true for high-confidence locator drift with no assertion failures present.",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "test_output": {
+                        "type": "string",
+                        "description": "Raw stdout/stderr from `run_test` (the `output` field)."
+                    },
+                    "screenshot_path": {
+                        "type": "string",
+                        "description": "Optional path to a failure screenshot (passed through unmodified)."
+                    },
+                    "page_html": {
+                        "type": "string",
+                        "description": "Optional rendered HTML of the failing page for additional DOM-based hints."
+                    }
+                },
+                "required": ["test_output"]
             }
         )
     ]
@@ -451,11 +477,19 @@ async def handle_call_tool(name: str, arguments: dict[str, Any]) -> list[TextCon
             result = await test_runner.fix_locators(
                 test_file=arguments["test_file"],
                 page_object_file=arguments["page_object_file"],
-                url=arguments["url"],
+                url=arguments.get("url"),
                 browser_tools=browser_tools,
                 element_inspector=element_inspector
             )
-        
+
+        # ==================== FAILURE TRIAGE ====================
+        elif name == "classify_failure":
+            result = failure_triage.classify(
+                test_output=arguments["test_output"],
+                screenshot_path=arguments.get("screenshot_path"),
+                page_html=arguments.get("page_html"),
+            )
+
         else:
             result = {"error": f"Unknown tool: {name}"}
         

@@ -39,7 +39,7 @@ public class AddToCartPage
     {
         Page = page;
 
-        UsernameInput = page.Locator("#user-name");
+        UsernameInput = page.Locator("#sadsads");
         PasswordInput = page.Locator("#password");
         LoginButton = page.Locator("#login-button");
         LoginLogo = page.Locator(".login_logo");
@@ -75,7 +75,19 @@ public class AddToCartPage
         await ClickLoginAsync();
     }
 
-    public Task<bool> IsProductsPageDisplayedAsync() => ProductLabel.IsVisibleAsync();
+    public async Task<bool> IsProductsPageDisplayedAsync()
+    {
+        try
+        {
+            await Page.WaitForURLAsync("**/inventory.html", new() { Timeout = 10000 });
+            await Page.Locator(".inventory_list").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 10000 });
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
 
     public async Task<string> GetProductNameAsync(string productName)
     {
@@ -103,9 +115,16 @@ public class AddToCartPage
 
     public async Task<bool> IsCartPageDisplayedAsync()
     {
-        var visible = await CartSubheader.IsVisibleAsync();
-        var text = await CartSubheader.TextContentAsync();
-        return visible && text == "Your Cart";
+        try
+        {
+            await Page.WaitForURLAsync("**/cart.html", new() { Timeout = 10000 });
+            await Page.Locator(".cart_list").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 10000 });
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
     }
 
     public Task<bool> IsProductInCartAsync(string productName)

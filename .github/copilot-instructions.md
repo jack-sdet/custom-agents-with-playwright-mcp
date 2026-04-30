@@ -51,6 +51,38 @@ You should:
 5. `create_test` → create `LoginTests.cs`
 6. `browser_close`
 
+## Self-Healing Pipeline (Triage → Healer Handoff)
+
+When a test fails, the Self-Healing pipeline uses TWO chat-mode agents that communicate via a JSON artifact on disk (no manual JSON copy-paste between sessions):
+
+### Sequence
+
+1. **Failure Triage** session
+   - Run: `Triage <path/to/FailingTests.cs>`
+   - Agent runs the test, classifies the failure via `classify_failure`, and writes a verdict artifact to `.triage/<TestClassName>-<UTC-timestamp>.json`.
+   - Echoes the artifact path in its response.
+
+2. **Self-Healing Locator** session
+   - Run: `Heal from .triage/<artifact-filename>.json`
+   - Agent reads the artifact, enforces gate checks (`heal_recommended: true`, `locator-drift`, age < 60 min), then heals — re-running the test and reporting HEALED / REVERTED / ESCALATED.
+
+### Artifact contract
+
+- Schema version: `1`.
+- Location: `.triage/` (gitignored).
+- Single source of truth for: `test_file`, `page_object_file`, `page_url`, `verdict`, `broken_locators`.
+- Healer MUST refuse manually-supplied paths/URLs as a substitute. The artifact IS the handoff.
+
+### Categories that block healing
+
+| Verdict category | Heal? | Action |
+|---|---|---|
+| `locator-drift` (confidence ≥ 0.80) | ✅ | Run Healer |
+| `application-bug` | ❌ | File a bug — never heal |
+| `environment` | ❌ | Retry after env recovery |
+| `test-data` | ❌ | Fix setup/cleanup hooks |
+| `unknown` | ❌ | Investigate manually |
+
 ### Project Structure
 
 ```

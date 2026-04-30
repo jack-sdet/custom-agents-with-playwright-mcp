@@ -482,6 +482,160 @@ class LocatorValidator:
         except Exception as e:
             return {"status": "Validation failed", "error": str(e), "success": False}
 
+    # ---- Self-healing locator ranking constants ----
+    _STRATEGY_BASE_SCORE = {
+        "test-id": 1.00,
+        "role+name": 0.85,
+        "label": 0.78,
+        "placeholder": 0.75,
+        "aria-label": 0.72,
+        "id": 0.70,
+        "name": 0.65,
+        "css": 0.55,
+        "text": 0.50,
+        "xpath": 0.30,
+    }
+    _AUTO_APPLY_THRESHOLD = 0.90
+    # Strategies that are NEVER auto-applied regardless of score
+    _NEVER_AUTO_APPLY = {"xpath", "css", "text"}
+    # Patterns that suggest auto-generated/unstable identifiers
+    _UNSTABLE_VALUE_PATTERNS = [
+        re.compile(r"[a-f0-9]{8,}"),       # hex hashes (e.g. css-1a2b3c4d)
+        re.compile(r"^css-[a-z0-9]+$"),    # emotion/styled-components
+        re.compile(r"jss\d+"),             # MUI JSS classes
+        re.compile(r"sc-[a-z0-9]+", re.I), # styled-components
+        re.compile(r"_ngcontent-"),        # Angular
+        re.compile(r"ember\d+"),           # Ember
+    ]
+
+    def _is_unstable_value(self, value: Optional[str]) -> bool:
+        if not value:
+            return False
+        return any(p.search(value) for p in self._UNSTABLE_VALUE_PATTERNS)
+
+    def _score_candidate(
+        self,
+        strategy: str,
+        match_count: int,
+        raw_value: Optional[str],
+    ) -> float:
+        score = self._STRATEGY_BASE_SCORE.get(strategy, 0.40)
+        # Penalize ambiguous matches.
+        if match_count == 0:
+            return 0.0
+        if match_count > 1:
+            score -= 0.25 + min(0.20, 0.05 * (match_count - 1))
+        # Penalize auto-generated identifiers.
+        if self._is_unstable_value(raw_value):
+            score -= 0.30
+        return max(0.0, min(1.0, round(score, 3)))
+
+    def _build_candidates(self, similar: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Turn raw DOM matches into ranked locator candidates."""
+        seen: Set[str] = set()
+        candidates: List[Dict[str, Any]] = []
+
+        for el in similar:
+            tag = (el.get("tag") or "div").lower()
+            options: List[Dict[str, Any]] = []
+
+            test_id = el.get("dataTestId")
+            if test_id:
+                options.append({
+                    "strategy": "test-id",
+                    "locator": f'[data-testid="{test_id}"]',
+                    "playwright_csharp": f'GetByTestId("{test_id}")',
+                    "raw_value": test_id,
+                    "match_count": int(el.get("testIdMatchCount", 1) or 1),
+                })
+            role = el.get("role")
+            accessible_name = el.get("accessibleName") or el.get("text")
+            if role and accessible_name:
+                safe_name = accessible_name.replace('"', '\\"')
+                options.append({
+                    "strategy": "role+name",
+                    "locator": f'role={role}[name="{safe_name}"]',
+                    "playwright_csharp": (
+                        f'GetByRole(AriaRole.{role.capitalize()}, '
+                        f'new() {{ Name = "{safe_name}" }})'
+                    ),
+                    "raw_value": accessible_name,
+                    "match_count": int(el.get("roleMatchCount", 1) or 1),
+                })
+            label = el.get("label") or el.get("for")
+            if label:
+                safe_label = label.replace('"', '\\"')
+                options.append({
+                    "strategy": "label",
+                    "locator": f'label={safe_label}',
+                    "playwright_csharp": f'GetByLabel("{safe_label}")',
+                    "raw_value": label,
+                    "match_count": int(el.get("labelMatchCount", 1) or 1),
+                })
+            placeholder = el.get("placeholder")
+            if placeholder:
+                safe_ph = placeholder.replace('"', '\\"')
+                options.append({
+                    "strategy": "placeholder",
+                    "locator": f'[placeholder="{safe_ph}"]',
+                    "playwright_csharp": f'GetByPlaceholder("{safe_ph}")',
+                    "raw_value": placeholder,
+                    "match_count": int(el.get("placeholderMatchCount", 1) or 1),
+                })
+            aria_label = el.get("ariaLabel")
+            if aria_label:
+                safe_al = aria_label.replace('"', '\\"')
+                options.append({
+                    "strategy": "aria-label",
+                    "locator": f'[aria-label="{safe_al}"]',
+                    "playwright_csharp": f'Locator("[aria-label=\\"{safe_al}\\"]")',
+                    "raw_value": aria_label,
+                    "match_count": int(el.get("ariaLabelMatchCount", 1) or 1),
+                })
+            el_id = el.get("id")
+            if el_id and not self._is_unstable_value(el_id):
+                options.append({
+                    "strategy": "id",
+                    "locator": f'#{el_id}',
+                    "playwright_csharp": f'Locator("#{el_id}")',
+                    "raw_value": el_id,
+                    "match_count": int(el.get("idMatchCount", 1) or 1),
+                })
+            el_name = el.get("name")
+            if el_name:
+                options.append({
+                    "strategy": "name",
+                    "locator": f'[name="{el_name}"]',
+                    "playwright_csharp": f'Locator("[name=\\"{el_name}\\"]")',
+                    "raw_value": el_name,
+                    "match_count": int(el.get("nameMatchCount", 1) or 1),
+                })
+            class_name = (el.get("className") or "").strip()
+            if class_name:
+                first_class = class_name.split()[0]
+                if not self._is_unstable_value(first_class):
+                    options.append({
+                        "strategy": "css",
+                        "locator": f'{tag}.{first_class}',
+                        "playwright_csharp": f'Locator("{tag}.{first_class}")',
+                        "raw_value": first_class,
+                        "match_count": int(el.get("classMatchCount", 2) or 2),
+                    })
+
+            for opt in options:
+                key = opt["locator"]
+                if key in seen:
+                    continue
+                seen.add(key)
+                opt["confidence"] = self._score_candidate(
+                    opt["strategy"], opt["match_count"], opt.get("raw_value")
+                )
+                opt["element_tag"] = tag
+                candidates.append(opt)
+
+        candidates.sort(key=lambda c: c["confidence"], reverse=True)
+        return candidates
+
     async def suggest_fix(self, broken_locator: str) -> Dict[str, Any]:
         try:
             if not self.state["page"]:
@@ -501,46 +655,101 @@ class LocatorValidator:
                 const nameMatch = brokenLocator.match(/\\[name="([^"]+)"\\]/);
                 if (nameMatch) searchTerms.push(nameMatch[1]);
 
+                const testIdMatch = brokenLocator.match(/data-testid="([^"]+)"/);
+                if (testIdMatch) searchTerms.push(testIdMatch[1]);
+
+                const textMatch = brokenLocator.match(/text="?([^"\\]]+)"?/);
+                if (textMatch) searchTerms.push(textMatch[1]);
+
+                const accessibleNameOf = (el) => {
+                    return el.getAttribute('aria-label')
+                        || (el.labels && el.labels[0] && el.labels[0].innerText)
+                        || (el.innerText || el.textContent || '').trim().substring(0, 60)
+                        || '';
+                };
+
+                const countMatches = (sel) => {
+                    try { return document.querySelectorAll(sel).length; } catch (e) { return 0; }
+                };
+
                 const allElements = document.querySelectorAll('input, button, a, select, textarea, [role]');
 
                 allElements.forEach(el => {
                     const rect = el.getBoundingClientRect();
                     if (rect.width === 0 || rect.height === 0) return;
-                    const attrs = [el.id, el.name, el.className, el.placeholder, el.getAttribute('aria-label')];
+                    const attrs = [el.id, el.name, el.className, el.placeholder, el.getAttribute('aria-label'), accessibleNameOf(el)];
                     const attrStr = attrs.join(' ').toLowerCase();
+                    let matched = searchTerms.length === 0;
                     for (const term of searchTerms) {
-                        if (attrStr.includes(term.toLowerCase())) {
-                            suggestions.push({
-                                id: el.id, name: el.name, className: el.className,
-                                placeholder: el.placeholder,
-                                dataTestId: el.getAttribute('data-testid'),
-                                tag: el.tagName.toLowerCase()
-                            });
-                            break;
-                        }
+                        if (term && attrStr.includes(term.toLowerCase())) { matched = true; break; }
                     }
+                    if (!matched) return;
+
+                    const testId = el.getAttribute('data-testid')
+                        || el.getAttribute('data-test-id')
+                        || el.getAttribute('data-cy') || '';
+                    const role = el.getAttribute('role')
+                        || (el.tagName === 'BUTTON' ? 'button'
+                          : el.tagName === 'A' ? 'link'
+                          : (el.tagName === 'INPUT' && el.type !== 'hidden') ? 'textbox'
+                          : '');
+
+                    suggestions.push({
+                        tag: el.tagName.toLowerCase(),
+                        id: el.id || '',
+                        name: el.name || '',
+                        className: typeof el.className === 'string' ? el.className : '',
+                        placeholder: el.placeholder || '',
+                        ariaLabel: el.getAttribute('aria-label') || '',
+                        dataTestId: testId,
+                        role: role,
+                        accessibleName: accessibleNameOf(el),
+                        label: (el.labels && el.labels[0]) ? el.labels[0].innerText.trim() : '',
+                        for: el.getAttribute('for') || '',
+                        text: (el.innerText || el.textContent || '').trim().substring(0, 60),
+                        // Match-count probes (used for confidence scoring)
+                        testIdMatchCount: testId ? countMatches('[data-testid="' + testId + '"]') : 0,
+                        idMatchCount: el.id ? countMatches('#' + CSS.escape(el.id)) : 0,
+                        nameMatchCount: el.name ? countMatches('[name="' + el.name + '"]') : 0,
+                        placeholderMatchCount: el.placeholder ? countMatches('[placeholder="' + el.placeholder + '"]') : 0,
+                        ariaLabelMatchCount: el.getAttribute('aria-label') ? countMatches('[aria-label="' + el.getAttribute('aria-label') + '"]') : 0,
+                        classMatchCount: (typeof el.className === 'string' && el.className.trim()) ? countMatches(el.tagName.toLowerCase() + '.' + el.className.trim().split(/\\s+/)[0]) : 0,
+                        roleMatchCount: 1
+                    });
                 });
-                return suggestions.slice(0, 5);
+                return suggestions.slice(0, 10);
             }
             """
 
             similar = await self.state["page"].evaluate(script, broken_locator)
+            candidates = self._build_candidates(similar)
 
-            alternatives = []
-            for el in similar:
-                if el.get("dataTestId"):
-                    alternatives.append(f'[data-testid="{el["dataTestId"]}"]')
-                if el.get("id"):
-                    alternatives.append(f'#{el["id"]}')
-                if el.get("name"):
-                    alternatives.append(f'[name="{el["name"]}"]')
+            top = candidates[0] if candidates else None
+            auto_apply_safe = bool(
+                top
+                and top["confidence"] >= self._AUTO_APPLY_THRESHOLD
+                and top["match_count"] == 1
+                and top["strategy"] not in self._NEVER_AUTO_APPLY
+            )
+
+            # Backwards-compatible flat list of selector strings
+            suggested_alternatives = [c["locator"] for c in candidates]
 
             return {
                 "status": "Suggestions generated",
                 "broken_locator": broken_locator,
+                "candidates": candidates,
+                "top_candidate": top,
+                "auto_apply_safe": auto_apply_safe,
+                "auto_apply_threshold": self._AUTO_APPLY_THRESHOLD,
+                "policy": {
+                    "priority": list(self._STRATEGY_BASE_SCORE.keys()),
+                    "never_auto_apply": sorted(self._NEVER_AUTO_APPLY),
+                },
+                # Legacy fields preserved so existing callers keep working
                 "similar_elements": similar,
-                "suggested_alternatives": list(set(alternatives)),
-                "success": True
+                "suggested_alternatives": suggested_alternatives,
+                "success": True,
             }
 
         except Exception as e:

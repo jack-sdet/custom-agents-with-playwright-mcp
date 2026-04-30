@@ -19,6 +19,9 @@ screenshots/
 *.png
 *.jpg
 
+# Self-healing pipeline artifacts (Triage → Healer handoff)
+.triage/
+
 # OS
 .DS_Store
 Thumbs.db
@@ -28,3 +31,14 @@ Thumbs.db
 
 # Local config (teams can have their own)
 .env
+
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+TestResults/
+[Dd]ebug/
+[Rr]elease/
+project.lock.json
+.vs/
