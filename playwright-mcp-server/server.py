@@ -18,9 +18,8 @@ from mcp.server.models import InitializationOptions
 from mcp.server import NotificationOptions, Server
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool, TextContent
-from playwright.async_api import async_playwright, Browser, Page
 
-from tools.browser_tools import BrowserTools
+from tools.browser_tools import BrowserTools, BrowserSessionManager
 from tools.element_inspector import ElementInspector
 from tools.test_generation import TestGenerator
 from tools.test_runner import TestRunner
@@ -28,25 +27,20 @@ from tools.project_scaffold import ProjectScaffold
 from tools.page_object_generator import PageObjectGenerator, LocatorValidator
 from tools.failure_triage import FailureTriage
 
-# Global state for browser management
-browser_state = {
-    "playwright": None,
-    "browser": None,
-    "page": None,
-    "context": None
-}
+# Shared session manager for multi-instance browser support
+session_manager = BrowserSessionManager()
 
 # Initialize MCP server
 server = Server("playwright-mcp")
 
 # Initialize tool modules
-browser_tools = BrowserTools(browser_state)
-element_inspector = ElementInspector(browser_state)
+browser_tools = BrowserTools(session_manager)
+element_inspector = ElementInspector(session_manager)
 test_generator = TestGenerator()
 test_runner = TestRunner()
 project_scaffold = ProjectScaffold()
-page_object_generator = PageObjectGenerator(browser_state)
-locator_validator = LocatorValidator(browser_state)
+page_object_generator = PageObjectGenerator(session_manager)
+locator_validator = LocatorValidator(session_manager)
 failure_triage = FailureTriage()
 
 
@@ -96,6 +90,10 @@ async def handle_list_tools() -> list[Tool]:
                         "type": "boolean",
                         "default": False,
                         "description": "Run in headless mode (default: False for debugging)"
+                    },
+                    "session_id": {
+                        "type": "string",
+                        "description": "Optional session key for multi-instance browser support (default: 'default')"
                     }
                 }
             }
@@ -109,6 +107,10 @@ async def handle_list_tools() -> list[Tool]:
                     "url": {
                         "type": "string",
                         "description": "URL to navigate to"
+                    },
+                    "session_id": {
+                        "type": "string",
+                        "description": "Optional session key for multi-instance browser support (default: 'default')"
                     }
                 },
                 "required": ["url"]
@@ -123,6 +125,10 @@ async def handle_list_tools() -> list[Tool]:
                     "selector": {
                         "type": "string",
                         "description": "CSS selector or text to click"
+                    },
+                    "session_id": {
+                        "type": "string",
+                        "description": "Optional session key for multi-instance browser support (default: 'default')"
                     }
                 },
                 "required": ["selector"]
@@ -141,6 +147,10 @@ async def handle_list_tools() -> list[Tool]:
                     "value": {
                         "type": "string",
                         "description": "Value to fill"
+                    },
+                    "session_id": {
+                        "type": "string",
+                        "description": "Optional session key for multi-instance browser support (default: 'default')"
                     }
                 },
                 "required": ["selector", "value"]
@@ -155,6 +165,10 @@ async def handle_list_tools() -> list[Tool]:
                     "path": {
                         "type": "string",
                         "description": "Path to save screenshot"
+                    },
+                    "session_id": {
+                        "type": "string",
+                        "description": "Optional session key for multi-instance browser support (default: 'default')"
                     }
                 },
                 "required": ["path"]
@@ -165,7 +179,12 @@ async def handle_list_tools() -> list[Tool]:
             description="Close the browser instance",
             inputSchema={
                 "type": "object",
-                "properties": {}
+                "properties": {
+                    "session_id": {
+                        "type": "string",
+                        "description": "Optional session key for multi-instance browser support (default: 'default')"
+                    }
+                }
             }
         ),
         Tool(
@@ -173,7 +192,12 @@ async def handle_list_tools() -> list[Tool]:
             description="Get the full HTML source of the current page. Essential for inspecting JavaScript-rendered (Angular/React/Vue) pages where extract_elements returns no results.",
             inputSchema={
                 "type": "object",
-                "properties": {}
+                "properties": {
+                    "session_id": {
+                        "type": "string",
+                        "description": "Optional session key for multi-instance browser support (default: 'default')"
+                    }
+                }
             }
         ),
         Tool(
@@ -185,6 +209,10 @@ async def handle_list_tools() -> list[Tool]:
                     "script": {
                         "type": "string",
                         "description": "JavaScript expression to evaluate (e.g., \"document.querySelector('button').textContent\")"
+                    },
+                    "session_id": {
+                        "type": "string",
+                        "description": "Optional session key for multi-instance browser support (default: 'default')"
                     }
                 },
                 "required": ["script"]
@@ -397,27 +425,28 @@ async def handle_call_tool(name: str, arguments: dict[str, Any]) -> list[TextCon
         elif name == "browser_launch":
             result = await browser_tools.launch(
                 browser_type=arguments.get("browser_type", "chromium"),
-                headless=arguments.get("headless", False)
+                headless=arguments.get("headless", False),
+                session_id=arguments.get("session_id")
             )
         elif name == "browser_navigate":
-            result = await browser_tools.navigate(arguments["url"])
+            result = await browser_tools.navigate(arguments["url"], session_id=arguments.get("session_id"))
         elif name == "browser_click":
-            result = await browser_tools.click(arguments["selector"])
+            result = await browser_tools.click(arguments["selector"], session_id=arguments.get("session_id"))
         elif name == "browser_fill":
-            result = await browser_tools.fill(arguments["selector"], arguments["value"])
+            result = await browser_tools.fill(arguments["selector"], arguments["value"], session_id=arguments.get("session_id"))
         elif name == "browser_screenshot":
-            result = await browser_tools.screenshot(arguments["path"])
+            result = await browser_tools.screenshot(arguments["path"], session_id=arguments.get("session_id"))
         elif name == "browser_close":
-            result = await browser_tools.close()
+            result = await browser_tools.close(session_id=arguments.get("session_id"))
         elif name == "browser_get_content":
-            content = await browser_tools.get_page_content()
+            content = await browser_tools.get_page_content(session_id=arguments.get("session_id"))
             result = {
                 "status": "Content retrieved" if content else "Browser not launched",
                 "content": content,
                 "success": content is not None
             }
         elif name == "browser_evaluate":
-            value = await browser_tools.evaluate(arguments["script"])
+            value = await browser_tools.evaluate(arguments["script"], session_id=arguments.get("session_id"))
             result = {
                 "status": "Evaluation successful",
                 "result": value,
@@ -434,8 +463,8 @@ async def handle_call_tool(name: str, arguments: dict[str, Any]) -> list[TextCon
             )
         elif name == "extract_elements":
             if "url" in arguments and arguments["url"]:
-                await browser_tools.navigate(arguments["url"])
-            result = await page_object_generator._extract_all_elements()
+                await browser_tools.navigate(arguments["url"], session_id=arguments.get("session_id"))
+            result = await page_object_generator._extract_all_elements(session_id=arguments.get("session_id"))
             result = {
                 "status": "Elements extracted",
                 "elements": result[:50],  # Limit to 50 for readability
@@ -455,8 +484,8 @@ async def handle_call_tool(name: str, arguments: dict[str, Any]) -> list[TextCon
         # ==================== ELEMENT INSPECTION ====================
         elif name == "inspect_elements":
             if "url" in arguments and arguments["url"]:
-                await browser_tools.navigate(arguments["url"])
-            result = await element_inspector.inspect(arguments["purpose"])
+                await browser_tools.navigate(arguments["url"], session_id=arguments.get("session_id"))
+            result = await element_inspector.inspect(arguments["purpose"], session_id=arguments.get("session_id"))
         
         # ==================== TEST GENERATION ====================
         elif name == "create_test":

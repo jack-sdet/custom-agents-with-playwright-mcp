@@ -27,8 +27,8 @@ public class AmbiguousLocatorPage
     {
         Page = page;
 
-        // Matches multiple elements — will trigger strict mode violation
-        UsernameInput = page.Locator("input");
+        // Healed: was ambiguous `input` (3 matches) → unique [data-test="username"]
+        UsernameInput = page.Locator("[data-test=\"username\"]");
         PasswordInput = page.Locator("#password");
         LoginButton = page.Locator("#login-button");
         LoginLogo = page.Locator(".login_logo");

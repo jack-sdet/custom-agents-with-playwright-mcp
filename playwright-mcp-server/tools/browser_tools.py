@@ -1,75 +1,115 @@
 """
 Browser Tools - Basic Playwright operations
 Provides low-level browser automation capabilities.
+Supports multiple concurrent browser sessions keyed by `session_id`.
 """
 
 from typing import Any, Dict, Optional
 from playwright.async_api import async_playwright, Browser, Page, BrowserContext
 
+# Default session used when no session_id is supplied (backward-compatible).
+DEFAULT_SESSION = "default"
+
+
+def _empty_session() -> Dict[str, Any]:
+    """Return a fresh, empty session state dict."""
+    return {
+        "playwright": None,
+        "browser": None,
+        "page": None,
+        "context": None,
+    }
+
+
+class BrowserSessionManager:
+    """Manages multiple independent browser sessions."""
+
+    def __init__(self):
+        self._sessions: Dict[str, Dict[str, Any]] = {}
+
+    def get(self, session_id: str = DEFAULT_SESSION) -> Dict[str, Any]:
+        """Return the state dict for *session_id*, creating it lazily."""
+        if session_id not in self._sessions:
+            self._sessions[session_id] = _empty_session()
+        return self._sessions[session_id]
+
+    def remove(self, session_id: str = DEFAULT_SESSION) -> None:
+        """Drop a session after it has been closed."""
+        self._sessions.pop(session_id, None)
+
+    def list_sessions(self) -> list[str]:
+        """Return all active session ids."""
+        return [sid for sid, s in self._sessions.items() if s.get("browser") is not None]
+
 
 class BrowserTools:
-    """Handles basic browser operations using Playwright."""
+    """Handles basic browser operations using Playwright.
+
+    Each call optionally accepts a ``session_id`` so that multiple
+    browser instances can coexist (e.g. parallel heals).  When omitted
+    the ``"default"`` session is used, keeping full backward
+    compatibility.
+    """
+
+    def __init__(self, session_manager: "BrowserSessionManager"):
+        self.session_manager = session_manager
+        # Legacy accessor so existing code that reads `browser_tools.state`
+        # keeps working (points to the *default* session).
+        self.state = session_manager.get(DEFAULT_SESSION)
+
+    # ---- helpers ----
+    def _s(self, session_id: Optional[str] = None) -> Dict[str, Any]:
+        return self.session_manager.get(session_id or DEFAULT_SESSION)
     
-    def __init__(self, browser_state: Dict[str, Any]):
-        """
-        Initialize browser tools.
-        
-        Args:
-            browser_state: Shared browser state dictionary
-        """
-        self.state = browser_state
-    
-    async def launch(self, browser_type: str = "chromium", headless: bool = False) -> Dict[str, Any]:
+    async def launch(self, browser_type: str = "chromium", headless: bool = False, session_id: Optional[str] = None) -> Dict[str, Any]:
         """
         Launch a new browser instance.
         
         Args:
             browser_type: Type of browser (chromium, firefox, webkit)
             headless: Whether to run in headless mode
+            session_id: Optional session key for multi-instance support
             
         Returns:
             Status message
         """
         try:
-            if self.state["browser"]:
-                return {"status": "Browser already running", "success": True}
+            state = self._s(session_id)
+            sid = session_id or DEFAULT_SESSION
+
+            if state["browser"]:
+                return {"status": "Browser already running", "session_id": sid, "success": True}
             
             # Initialize Playwright
-            self.state["playwright"] = await async_playwright().start()
+            state["playwright"] = await async_playwright().start()
             
             # Launch browser
-            browser_launcher = getattr(self.state["playwright"], browser_type)
-            self.state["browser"] = await browser_launcher.launch(headless=headless)
+            browser_launcher = getattr(state["playwright"], browser_type)
+            state["browser"] = await browser_launcher.launch(headless=headless)
             
             # Create context and page
-            self.state["context"] = await self.state["browser"].new_context()
-            self.state["page"] = await self.state["context"].new_page()
+            state["context"] = await state["browser"].new_context()
+            state["page"] = await state["context"].new_page()
             
             return {
                 "status": "Browser launched successfully",
                 "browser_type": browser_type,
                 "headless": headless,
+                "session_id": sid,
                 "success": True
             }
         except Exception as e:
             return {"status": "Failed to launch browser", "error": str(e), "success": False}
     
-    async def navigate(self, url: str) -> Dict[str, Any]:
-        """
-        Navigate to a URL.
-        
-        Args:
-            url: URL to navigate to
-            
-        Returns:
-            Navigation status
-        """
+    async def navigate(self, url: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Navigate to a URL."""
         try:
-            if not self.state["page"]:
+            state = self._s(session_id)
+            if not state["page"]:
                 return {"status": "Browser not launched", "success": False}
             
-            await self.state["page"].goto(url, wait_until="domcontentloaded")
-            title = await self.state["page"].title()
+            await state["page"].goto(url, wait_until="domcontentloaded")
+            title = await state["page"].title()
             
             return {
                 "status": "Navigation successful",
@@ -80,21 +120,14 @@ class BrowserTools:
         except Exception as e:
             return {"status": "Navigation failed", "error": str(e), "success": False}
     
-    async def click(self, selector: str) -> Dict[str, Any]:
-        """
-        Click an element on the page.
-        
-        Args:
-            selector: CSS selector or text to click
-            
-        Returns:
-            Click status
-        """
+    async def click(self, selector: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Click an element on the page."""
         try:
-            if not self.state["page"]:
+            state = self._s(session_id)
+            if not state["page"]:
                 return {"status": "Browser not launched", "success": False}
             
-            await self.state["page"].click(selector)
+            await state["page"].click(selector)
             
             return {
                 "status": "Click successful",
@@ -104,22 +137,14 @@ class BrowserTools:
         except Exception as e:
             return {"status": "Click failed", "error": str(e), "success": False}
     
-    async def fill(self, selector: str, value: str) -> Dict[str, Any]:
-        """
-        Fill an input field.
-        
-        Args:
-            selector: CSS selector for input field
-            value: Value to fill
-            
-        Returns:
-            Fill status
-        """
+    async def fill(self, selector: str, value: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Fill an input field."""
         try:
-            if not self.state["page"]:
+            state = self._s(session_id)
+            if not state["page"]:
                 return {"status": "Browser not launched", "success": False}
             
-            await self.state["page"].fill(selector, value)
+            await state["page"].fill(selector, value)
             
             return {
                 "status": "Fill successful",
@@ -129,21 +154,14 @@ class BrowserTools:
         except Exception as e:
             return {"status": "Fill failed", "error": str(e), "success": False}
     
-    async def screenshot(self, path: str) -> Dict[str, Any]:
-        """
-        Take a screenshot of the current page.
-        
-        Args:
-            path: Path to save screenshot
-            
-        Returns:
-            Screenshot status
-        """
+    async def screenshot(self, path: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Take a screenshot of the current page."""
         try:
-            if not self.state["page"]:
+            state = self._s(session_id)
+            if not state["page"]:
                 return {"status": "Browser not launched", "success": False}
             
-            await self.state["page"].screenshot(path=path)
+            await state["page"].screenshot(path=path)
             
             return {
                 "status": "Screenshot saved",
@@ -153,39 +171,42 @@ class BrowserTools:
         except Exception as e:
             return {"status": "Screenshot failed", "error": str(e), "success": False}
     
-    async def close(self) -> Dict[str, Any]:
-        """
-        Close the browser instance.
-        
-        Returns:
-            Close status
-        """
+    async def close(self, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Close the browser instance for a given session."""
         try:
-            if self.state["browser"]:
-                await self.state["browser"].close()
-                self.state["browser"] = None
-                self.state["page"] = None
-                self.state["context"] = None
+            state = self._s(session_id)
+            sid = session_id or DEFAULT_SESSION
+
+            if state["browser"]:
+                await state["browser"].close()
+                state["browser"] = None
+                state["page"] = None
+                state["context"] = None
             
-            if self.state["playwright"]:
-                await self.state["playwright"].stop()
-                self.state["playwright"] = None
+            if state["playwright"]:
+                await state["playwright"].stop()
+                state["playwright"] = None
+
+            self.session_manager.remove(sid)
             
             return {
                 "status": "Browser closed successfully",
+                "session_id": sid,
                 "success": True
             }
         except Exception as e:
             return {"status": "Failed to close browser", "error": str(e), "success": False}
     
-    async def get_page_content(self) -> Optional[str]:
+    async def get_page_content(self, session_id: Optional[str] = None) -> Optional[str]:
         """Get current page HTML content."""
-        if not self.state["page"]:
+        state = self._s(session_id)
+        if not state["page"]:
             return None
-        return await self.state["page"].content()
+        return await state["page"].content()
     
-    async def evaluate(self, script: str) -> Any:
+    async def evaluate(self, script: str, session_id: Optional[str] = None) -> Any:
         """Execute JavaScript on the page."""
-        if not self.state["page"]:
+        state = self._s(session_id)
+        if not state["page"]:
             return None
-        return await self.state["page"].evaluate(script)
+        return await state["page"].evaluate(script)

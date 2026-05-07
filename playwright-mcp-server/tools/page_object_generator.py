@@ -4,8 +4,13 @@ Generates complete, ready-to-use Microsoft.Playwright + NUnit page objects.
 """
 
 import re
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, TYPE_CHECKING
 from pathlib import Path
+
+if TYPE_CHECKING:
+    from tools.browser_tools import BrowserSessionManager
+
+DEFAULT_SESSION = "default"
 
 
 # C# reserved keywords (subset relevant for identifier collisions)
@@ -37,30 +42,37 @@ def _sanitize_csharp(name: str, *, pascal: bool = True) -> str:
 class PageObjectGenerator:
     """Generates Page Object Model C# classes from page elements."""
 
-    def __init__(self, browser_state: Dict[str, Any]):
-        self.state = browser_state
+    def __init__(self, session_manager: "BrowserSessionManager"):
+        self.session_manager = session_manager
+        # Legacy accessor – points to the *default* session dict.
+        self.state = session_manager.get(DEFAULT_SESSION)
+
+    def _page(self, session_id: Optional[str] = None):
+        return self.session_manager.get(session_id or DEFAULT_SESSION)["page"]
 
     async def generate_page_object(
         self,
         page_name: str,
         output_path: str,
         url: Optional[str] = None,
-        include_methods: bool = True
+        include_methods: bool = True,
+        session_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Generate a complete Page Object class (C#) from the current page.
         """
         try:
-            if not self.state["page"]:
+            page = self._page(session_id)
+            if not page:
                 return {
                     "status": "Browser not launched. Use browser_launch first.",
                     "success": False
                 }
 
             if url:
-                await self.state["page"].goto(url, wait_until="domcontentloaded")
+                await page.goto(url, wait_until="domcontentloaded")
 
-            elements = await self._extract_all_elements()
+            elements = await self._extract_all_elements(session_id=session_id)
             categorized = self._categorize_elements(elements)
 
             class_name = self._to_pascal_case(page_name) + "Page"
@@ -122,7 +134,7 @@ class PageObjectGenerator:
         except Exception:
             return "AutomationTests.Pages"
 
-    async def _extract_all_elements(self) -> List[Dict[str, Any]]:
+    async def _extract_all_elements(self, session_id: Optional[str] = None) -> List[Dict[str, Any]]:
         script = """
         () => {
             const elements = [];
@@ -163,7 +175,8 @@ class PageObjectGenerator:
             return elements;
         }
         """
-        return await self.state["page"].evaluate(script)
+        page = self._page(session_id)
+        return await page.evaluate(script)
 
     def _categorize_elements(self, elements: List[Dict[str, Any]]) -> Dict[str, List[Dict]]:
         categorized = {
@@ -419,20 +432,27 @@ public class {class_name} : BasePage
 class LocatorValidator:
     """Validates locators work on the current page."""
 
-    def __init__(self, browser_state: Dict[str, Any]):
-        self.state = browser_state
+    def __init__(self, session_manager: "BrowserSessionManager"):
+        self.session_manager = session_manager
+        # Legacy accessor – points to the *default* session dict.
+        self.state = session_manager.get(DEFAULT_SESSION)
+
+    def _page(self, session_id: Optional[str] = None):
+        return self.session_manager.get(session_id or DEFAULT_SESSION)["page"]
 
     async def validate_locators(
         self,
         locators: List[str],
-        url: Optional[str] = None
+        url: Optional[str] = None,
+        session_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         try:
-            if not self.state["page"]:
+            page = self._page(session_id)
+            if not page:
                 return {"status": "Browser not launched", "success": False}
 
             if url:
-                await self.state["page"].goto(url, wait_until="domcontentloaded")
+                await page.goto(url, wait_until="domcontentloaded")
 
             results = []
             passed = 0
@@ -440,7 +460,7 @@ class LocatorValidator:
 
             for locator in locators:
                 try:
-                    element = self.state["page"].locator(locator)
+                    element = page.locator(locator)
                     count = await element.count()
 
                     if count == 0:
@@ -636,9 +656,10 @@ class LocatorValidator:
         candidates.sort(key=lambda c: c["confidence"], reverse=True)
         return candidates
 
-    async def suggest_fix(self, broken_locator: str) -> Dict[str, Any]:
+    async def suggest_fix(self, broken_locator: str, session_id: Optional[str] = None) -> Dict[str, Any]:
         try:
-            if not self.state["page"]:
+            page = self._page(session_id)
+            if not page:
                 return {"status": "Browser not launched", "success": False}
 
             script = """
@@ -721,7 +742,7 @@ class LocatorValidator:
             }
             """
 
-            similar = await self.state["page"].evaluate(script, broken_locator)
+            similar = await page.evaluate(script, broken_locator)
             candidates = self._build_candidates(similar)
 
             top = candidates[0] if candidates else None

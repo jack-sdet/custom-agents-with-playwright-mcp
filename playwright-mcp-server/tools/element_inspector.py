@@ -4,39 +4,33 @@ Uses heuristics and semantic analysis to find elements on a page.
 """
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tools.browser_tools import BrowserSessionManager
+
+DEFAULT_SESSION = "default"
 
 
 class ElementInspector:
     """Intelligently inspects page elements and suggests locators."""
     
-    def __init__(self, browser_state: Dict[str, Any]):
-        """
-        Initialize element inspector.
-        
-        Args:
-            browser_state: Shared browser state dictionary
-        """
-        self.state = browser_state
+    def __init__(self, session_manager: "BrowserSessionManager"):
+        self.session_manager = session_manager
+        # Legacy accessor – points to the *default* session dict.
+        self.state = session_manager.get(DEFAULT_SESSION)
     
-    async def inspect(self, purpose: str) -> Dict[str, Any]:
-        """
-        Inspect page and identify elements for a given purpose.
-        
-        Args:
-            purpose: What to look for (e.g., 'login form', 'checkout button')
-            
-        Returns:
-            Dictionary with identified elements and suggested locators
-        """
+    def _page(self, session_id: Optional[str] = None):
+        return self.session_manager.get(session_id or DEFAULT_SESSION)["page"]
+    
+    async def inspect(self, purpose: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+        """Inspect page and identify elements for a given purpose."""
         try:
-            if not self.state["page"]:
+            page = self._page(session_id)
+            if not page:
                 return {"status": "Browser not launched", "success": False}
             
-            # Get all interactive elements from the page
-            elements = await self._extract_elements()
-            
-            # Analyze purpose and find relevant elements
+            elements = await self._extract_elements(session_id=session_id)
             relevant_elements = self._match_elements_to_purpose(elements, purpose)
             
             return {
@@ -48,7 +42,7 @@ class ElementInspector:
         except Exception as e:
             return {"status": "Inspection failed", "error": str(e), "success": False}
     
-    async def _extract_elements(self) -> List[Dict[str, Any]]:
+    async def _extract_elements(self, session_id: Optional[str] = None) -> List[Dict[str, Any]]:
         """
         Extract all interactive elements from the page.
         
@@ -93,7 +87,8 @@ class ElementInspector:
         }
         """
         
-        elements = await self.state["page"].evaluate(script)
+        page = self._page(session_id)
+        elements = await page.evaluate(script)
         return elements
     
     def _match_elements_to_purpose(self, elements: List[Dict[str, Any]], purpose: str) -> List[Dict[str, Any]]:

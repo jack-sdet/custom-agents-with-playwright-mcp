@@ -26,8 +26,8 @@ public class HealableLocatorPage
     {
         Page = page;
 
-        // Realistic locator drift — close enough that suggest_locator_fix will find #user-name
-        UsernameInput = page.Locator("#user-name-old");
+        // Healed: was `#user-name-old` (typo) → `#user-name`
+        UsernameInput = page.Locator("#user-name");
         PasswordInput = page.Locator("#password");
         LoginButton = page.Locator("#login-button");
         LoginLogo = page.Locator(".login_logo");

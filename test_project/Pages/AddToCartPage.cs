@@ -39,7 +39,7 @@ public class AddToCartPage
     {
         Page = page;
 
-        UsernameInput = page.Locator("#sadsads");
+        UsernameInput = page.Locator("#user-name");
         PasswordInput = page.Locator("#password");
         LoginButton = page.Locator("#login-button");
         LoginLogo = page.Locator(".login_logo");
