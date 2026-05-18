@@ -7,29 +7,7 @@ import re
 from typing import Any, Dict, List, Optional, Set
 from pathlib import Path
 
-
-CS_RESERVED: Set[str] = {
-    "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
-    "checked", "class", "const", "continue", "decimal", "default", "delegate",
-    "do", "double", "else", "enum", "event", "explicit", "extern", "false",
-    "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit",
-    "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
-    "new", "null", "object", "operator", "out", "override", "params", "private",
-    "protected", "public", "readonly", "ref", "return", "sbyte", "sealed", "short",
-    "sizeof", "stackalloc", "static", "string", "struct", "switch", "this", "throw",
-    "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort",
-    "using", "virtual", "void", "volatile", "while", "page",
-}
-
-
-def _sanitize_csharp(name: str, *, pascal: bool = True) -> str:
-    if not name:
-        return "Element" if pascal else "element"
-    if name[0].isdigit():
-        name = "_" + name
-    if name.lower() in CS_RESERVED:
-        name = name + "_"
-    return name
+from tools.csharp_utils import CS_RESERVED, sanitize_csharp as _sanitize_csharp
 
 
 class TestGenerator:
@@ -325,7 +303,7 @@ public class {test_class} : PageTest
                     code += f"        await {instance_var}.{method_name}();\n"
             else:
                 code += f"        // TODO: Implement step: {step}\n"
-            code += f"        await Page.WaitForTimeoutAsync(500); // Step {i}\n\n"
+            code += "\n\n"
 
         code += (
             "        // Verify test completed\n"

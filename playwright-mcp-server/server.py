@@ -256,6 +256,10 @@ async def handle_list_tools() -> list[Tool]:
                     "url": {
                         "type": "string",
                         "description": "Optional URL to navigate to before extraction"
+                    },
+                    "session_id": {
+                        "type": "string",
+                        "description": "Optional session key for multi-instance browser support (default: 'default')"
                     }
                 }
             }

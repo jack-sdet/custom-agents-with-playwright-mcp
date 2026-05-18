@@ -17,7 +17,7 @@ public class HealableLocatorPage
     public string Url { get; } = "https://www.saucedemo.com/v1/";
 
     // Login Page Locators
-    public ILocator UsernameInput { get; }   // ⚠️ Intentionally broken with realistic typo
+    public ILocator UsernameInput { get; }
     public ILocator PasswordInput { get; }
     public ILocator LoginButton { get; }
     public ILocator LoginLogo { get; }
@@ -26,8 +26,7 @@ public class HealableLocatorPage
     {
         Page = page;
 
-        // Healed: was `#user-name-old` (typo) → `#user-name`
-        UsernameInput = page.Locator("#user-name");
+        UsernameInput = page.Locator("#user-name");  // broken typo — heal target
         PasswordInput = page.Locator("#password");
         LoginButton = page.Locator("#login-button");
         LoginLogo = page.Locator(".login_logo");

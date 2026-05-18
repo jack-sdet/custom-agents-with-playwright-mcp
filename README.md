@@ -32,7 +32,7 @@ playwright install chromium
 1. Open the folder in **VS Code**
 2. Reload window: `Ctrl+Shift+P` → "Developer: Reload Window"
 3. Open **Configure Tools** (gear icon ⚙️ in Chat panel)
-4. Click ▶️ **Start** next to "playwright-automation"
+4. Click ▶️ **Start** next to "mcp-playwright-automation"
 5. Start using the tools in **Copilot Chat**!
 
 ---
@@ -118,7 +118,7 @@ The `.vscode/mcp.json` file is already configured:
 ```json
 {
   "servers": {
-    "playwright-automation": {
+    "mcp-playwright-automation": {
       "type": "stdio",
       "command": "${workspaceFolder}/.venv/Scripts/python.exe",
       "args": ["${workspaceFolder}/playwright-mcp-server/server.py"]
@@ -132,7 +132,7 @@ The `.vscode/mcp.json` file is already configured:
 1. Open VS Code in this workspace
 2. Reload window (`Ctrl+Shift+P` → "Developer: Reload Window")
 3. Open Configure Tools (gear icon in Chat panel)
-4. Click **Start** next to "playwright-automation"
+4. Click **Start** next to "mcp-playwright-automation"
 
 ## 🔧 Available Tools
 
